@@ -183,6 +183,7 @@ class StartTab:
             var = tk.BooleanVar(value=True)
             ttk.Checkbutton(left, text=session.read_prompts(path.stem)["name"], variable=var).pack(anchor="w")
             self.uses.append((path.stem, var))
+        ttk.Label(left, text="Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", foreground=MUTED, justify="left").pack(anchor="w", pady=(4, 0))
         title("3. Objectif")
         self.balance = tk.DoubleVar(value=0.3)
         ends = ttk.Frame(left)
