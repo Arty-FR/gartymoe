@@ -392,6 +392,11 @@ class App:
         lines += [f"  {d} : {m:.0f} Mio d'experts, utilisé dans {r['layers_used_per_pass'][d]:.1f} couches par passe, {100 * r['share_of_activations'][d]:.1f} % des activations" for d, m in zip(plan.devices, mib)]
         self.report.insert("1.0", "\n".join(lines + ["Le gain réel se mesure dans l'onglet Mesures.", "", ""]))
 
+    def set_activity(self, activity: Activity):
+        self.activity = activity
+        self.counts = activity.counts[DECODE].copy()
+        self.redraw()
+
     def set_plan(self, plan: Plan):
         self.plan = plan
         self.set_legend(plan.devices)

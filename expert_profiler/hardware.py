@@ -82,6 +82,20 @@ def attach_nvidia(devices: list[Device], rows: list[dict]) -> None:
             d.note = "plusieurs GPU identiques : identifiant materiel indetermine"
 
 
+def cpu_name() -> str:
+    """The commercial name of the processor."""
+    try:
+        if os.name == "nt":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                name = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+        else:
+            name = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())[1]
+        return " ".join(name.split()) or "CPU"
+    except (OSError, TypeError):
+        return "CPU"
+
+
 def detect(server: str | Path, rpc: str = "") -> list[Device]:
     text = _run([str(server), *(["--rpc", rpc] if rpc else []), "--list-devices"], 60)
     if "Available devices" not in text:
@@ -90,5 +104,5 @@ def detect(server: str | Path, rpc: str = "") -> list[Device]:
     query = "name,uuid,pci.bus_id,memory.total,pcie.link.gen.max,pcie.link.width.current"
     attach_nvidia(devices, parse_nvidia_smi(_run(["nvidia-smi", f"--query-gpu={query}", "--format=csv,noheader,nounits"], 15)))
     total, free = system_memory()
-    devices.append(Device("CPU", os.environ.get("PROCESSOR_IDENTIFIER", "CPU"), "cpu", total, free))
+    devices.append(Device("CPU", cpu_name(), "cpu", total, free))
     return devices

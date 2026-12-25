@@ -12,6 +12,7 @@ from . import autotune, hardware, session
 from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model
+from .placement import Plan, PlacementError
 
 INK, MUTED, GRID, SURFACE, BLUE, GRAY, RED = "#191919", "#666666", "#e6e6e6", "#ffffff", "#257de0", "#a6a6a6", "#c62f2f"
 STATUS = {"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}
@@ -96,7 +97,8 @@ class Chart(tk.Canvas):
             cx, cy = x(self.chosen.candidate.context), y(self.chosen.speed)
             self.create_oval(cx - 11, cy - 11, cx + 11, cy + 11, outline=INK, width=2)
             side = "e" if cx > w * 0.6 else "w"
-            self.create_text(cx + (-16 if side == "e" else 16), cy - 14, anchor=side, fill=INK, font=("TkDefaultFont", 10, "bold"),
+            # the front goes down to the right: above on the right side and below on the left side, the label stays off the line
+            self.create_text(cx + (-16 if side == "e" else 16), cy + (16 if side == "e" else -14), anchor=side, fill=INK, font=("TkDefaultFont", 10, "bold"),
                              text=f"{number(self.chosen.speed)} t/s, {tokens(self.chosen.candidate.context)}")
 
     def nearest(self, e) -> tuple | None:
@@ -286,6 +288,7 @@ class StartTab:
 
         def work():
             activity = self.activity(config, model, devices, goals, uses, folder)
+            self.app.events.put(("call", lambda: self.app.set_activity(activity)))
             tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress)
             tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
             return tuner.search()
@@ -328,6 +331,11 @@ class StartTab:
         self.refresh(r)
 
     def refresh(self, chosen: Result | None):
+        if chosen and chosen is not self.chosen:
+            try:
+                self.app.set_plan(Plan.load(Path(chosen.launcher).with_suffix(".json")))  # for the tab of the experts
+            except PlacementError as e:
+                self.app.log(str(e))
         self.chosen = chosen
         self.chart.show(self.results, chosen)
         self.table.delete(*self.table.get_children())

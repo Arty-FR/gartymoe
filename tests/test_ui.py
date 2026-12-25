@@ -159,6 +159,8 @@ class Window(unittest.TestCase):
         self.assertTrue(tab.chart.find_withtag("tip"))
         tab.chart.click(event)
         self.assertIs(tab.chosen, r)
+        self.assertIsNotNone(app.plan)  # shown in the tab of the experts
+        self.assertGreater(app.counts.sum(), 0)
         with mock.patch("expert_profiler.simple.autotune.open_launcher") as opened:
             tab.launch()
         self.assertIn(paths[0].name, Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
