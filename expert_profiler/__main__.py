@@ -20,6 +20,8 @@ def model_of(args):
     reason = model.unsupported_reason()
     if reason:
         raise ValueError(f"{model.name} : {reason}")
+    if model.caution():
+        print("attention : " + model.caution())
     return model
 
 
@@ -55,7 +57,7 @@ def cmd_inspect(args):
         print(f"  {m.n_expert} experts, {m.n_expert_used} actifs par token")
         for (n, size, types, aux), layers in sizes.items():
             print(f"  {len(layers)} couche(s){' auxiliaire(s)' if aux else ''} : {n} experts de {size / 2**20:.4g} Mio ({', '.join(types)})")
-    print("  placement : " + (m.unsupported_reason() or "pris en charge"))
+    print("  placement : " + (m.unsupported_reason() or m.caution() or "pris en charge"))
 
 
 def cmd_models(args):
@@ -104,7 +106,7 @@ def show(name: str, r: dict):
 
 def cmd_optimize(args):
     model = model_of(args)
-    size = np.array([layer.expert_bytes for layer in model.main_layers], float)
+    size = np.array(model.expert_sizes, float)
     activity = load_mix(args.activity)
     if activity.model["fingerprint"] != model.fingerprint:
         raise ValueError("le profil d'activite vient d'un autre modele")
@@ -136,7 +138,7 @@ def cmd_optimize(args):
 def cmd_legacy(args):
     model = model_of(args)
     plan = read_legacy_tiers(args.csv, model.to_dict(), args.split, args.devices)
-    size = np.array([layer.expert_bytes for layer in model.main_layers], float)
+    size = np.array(model.expert_sizes, float)
     plan.save(args.output)
     plan.export_engine(Path(args.output).with_suffix(".placement"))
     for d, mib in zip(plan.devices, device_mib(plan.device, size, len(plan.devices))):

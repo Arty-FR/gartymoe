@@ -21,8 +21,16 @@ _STRING, _ARRAY = 8, 9
 _EXPERT = re.compile(r"blk\.(\d+)\.ffn_(up|gate|down|gate_up)_exps\.weight$")
 _SPLIT = re.compile(r"-(\d{5,})-of-(\d{5,})\.gguf$")  # llama_split_path of llama.cpp
 
-# architectures that the patched engine accepts and that were tested with it
-ENGINE_ARCHS = {"qwen4exp"}
+# the same list as llm_arch_supports_expert_placement() of the engine: small random models keep their logits with spread experts (test-llama-archs --expert-placement)
+ENGINE_ARCHS = {
+    "afmoe", "arctic", "bailingmoe", "bailingmoe2", "bailingmoe3", "beam", "clover_moe", "cohere2moe", "dbrx", "deepseek", "deepseek2", "deepseek32",
+    "deepseek4", "deepseek41", "dots1", "dots3note", "ergo", "ernie4_5-moe", "exaone-moe", "flint", "gemma4", "glm-dsa", "glm4moe", "glm5-next",
+    "gpt-oss", "granite", "granitemoe", "grok", "grovemoe", "hunyuan-moe", "hy_v3", "hy_v4", "hy_v4_flash", "inkling2", "k2-horizon", "kimi-k3",
+    "kimi-k31", "kimi-linear", "kolibri1", "laguna", "lfm2moe", "llada-moe", "llama", "llama4", "maion-coder", "maple", "mellum", "metis16", "mimo2",
+    "minicpm", "minicpm5_moe", "minimax-01", "minimax-m2", "minimax-m3", "mistral-large4", "mistral3", "mistral4", "muse-spark", "olmoe", "phimoe",
+    "qwen2moe", "qwen35moe", "qwen3moe", "qwen3next", "qwen3vlmoe", "qwen4exp", "raon1", "rnd1", "smallthinker", "xing4_0", "zonos3"
+}
+MEASURED_ARCHS = {"qwen4exp"}  # speed and quality measured with a real model
 
 
 class GGUFError(ValueError):
@@ -65,6 +73,17 @@ class Model:
     @property
     def main_layers(self) -> list[MoeLayer]:
         return [layer for layer in self.layers if not layer.auxiliary]
+
+    @property
+    def expert_sizes(self) -> list[int]:
+        """Bytes of one expert for each main layer, 0 for a layer without experts."""
+        found = {layer.index: layer.expert_bytes for layer in self.main_layers}
+        return [found.get(i, 0) for i in range(self.n_layer - self.n_auxiliary)]
+
+    def caution(self) -> str | None:
+        if self.unsupported_reason() or self.arch in MEASURED_ARCHS:
+            return None
+        return f"architecture '{self.arch}' : calculs verifies sur un petit modele de test seulement, les essais de cette machine diront la vitesse"
 
     def unsupported_reason(self) -> str | None:
         """None if the experts of this model can be placed by the engine."""

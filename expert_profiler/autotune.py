@@ -193,11 +193,11 @@ class Tuner:
         self.base, self.model, self.devices, self.activity, self.goals = base, model, devices, activity, goals
         self.folder, self.progress, self.cancelled = Path(folder).resolve(), progress, cancelled
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.size = np.array([layer.expert_bytes for layer in model.main_layers], float)
+        self.size = np.array(model.expert_sizes, float)
         self.total_mib = self.size.sum() * model.n_expert / 2**20
         self.gpus = [d for d in devices if d.kind == "gpu"]
         self.cpu = next(d for d in devices if d.kind == "cpu")
-        self.rpc = [d for d in devices if d.kind == "rpc"] if goals.use_rpc else []
+        self.rpc = [d for d in devices if d.kind == "rpc"] if goals.use_rpc and model.arch == "qwen4exp" else []  # the only activation that the remote experts know
         if not self.gpus:
             raise AutotuneError("aucun GPU local")
         self.usage = activity.usage()
@@ -408,8 +408,9 @@ class Tuner:
 def neutral_activity(model: Model, n_pass: int = 64) -> Activity:
     """Every expert is as likely as the others: for the first launch, before anything is known."""
     rng, n = np.random.default_rng(0), model.n_expert
-    used = np.zeros((n_pass, len(model.main_layers), n), bool)
+    used = np.zeros((n_pass, len(model.expert_sizes), n), bool)
     np.put_along_axis(used, np.argsort(rng.random(used.shape), -1)[..., :max(1, model.n_expert_used)], True, -1)
+    used[:, np.array(model.expert_sizes) == 0] = False  # layers without experts
     counts = np.zeros((2, *used.shape[1:]), np.uint64)
     counts[DECODE] = used.sum(0)
     return Activity(model.to_dict(), counts, np.packbits(used, axis=2, bitorder="little"), np.full(n_pass, DECODE, np.uint8), np.ones(n_pass, np.uint16), np.zeros(n_pass, np.uint32), {"name": "neutre"})

@@ -151,10 +151,13 @@ def optimize(activity: Activity, expert_bytes: np.ndarray, targets: list[Target]
         k = int(np.argmax(gain))
         return float(gain[k] / expert_bytes[il]), int(ids[k])
 
+    dense = expert_bytes == 0  # layers without experts
+    device[dense] = 0
+
     # fastest device first: the budget of the next one only matters for the experts that did not fit
     for d in range(slow):
         heap = []
-        for il in range(n_layer):
+        for il in np.flatnonzero(~dense).tolist():
             b = best(il, d)
             if b:
                 heapq.heappush(heap, (-b[0], il, b[1]))

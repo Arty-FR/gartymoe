@@ -7,9 +7,10 @@ import numpy as np
 
 from expert_profiler import hardware
 from expert_profiler.activity import DECODE, PREFILL, Activity, ActivityError, merge, read_legacy_csv, read_trace
+from expert_profiler.autotune import neutral_activity
 from expert_profiler.config import Config
 from expert_profiler.gguf import GGML_TYPES, GGUFError, list_models, read_model
-from expert_profiler.placement import Plan, PlacementError, Target, build_plan, by_frequency, evaluate, read_legacy_tiers
+from expert_profiler.placement import Plan, PlacementError, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
 
 MODEL = {"arch": "qwen4exp", "name": "t", "fingerprint": "f", "n_layer": 3, "n_auxiliary": 1, "n_expert": 16, "n_expert_used": 2}
 
@@ -79,6 +80,22 @@ class GGUF(TempCase):
         self.assertTrue(m.layers[-1].auxiliary)
         self.assertEqual(m.layers[0].expert_bytes, 3 * 64 * 32 // 32 * 34)
         self.assertIsNone(m.unsupported_reason())
+
+    def test_dense_first_layers(self):
+        write_gguf(self.dir / "d.gguf", "deepseek2", moe_tensors([1, 2], 16), {"block_count": 3, "expert_count": 16, "expert_used_count": 2})
+        m = read_model(self.dir / "d.gguf")
+        self.assertIsNone(m.unsupported_reason())
+        self.assertIn("deepseek2", m.caution())
+        self.assertEqual([n > 0 for n in m.expert_sizes], [False, True, True])
+        size, a = np.array(m.expert_sizes, float), neutral_activity(m)
+        self.assertFalse(a.usage()[:, 0].any())
+        half = size.sum() * 8 / 2**20
+        plan = build_plan(a, size, [Target("CUDA0", half, 0.05, 0.006), Target("CPU", half * 2, 0.08, 0.06)])
+        self.assertEqual(plan.device.shape, (3, 16))
+        self.assertTrue((plan.device[0] == 0).all())
+        self.assertAlmostEqual(device_mib(plan.device, size, 2)[0], half, delta=half / 8)
+        plan.export_engine(self.dir / "d.placement")
+        self.assertEqual((self.dir / "d.placement").read_text().count("\nlayer,"), 3)
 
     def test_dense_and_unknown(self):
         write_gguf(self.dir / "d.gguf", "llama", [("blk.0.ffn_up.weight", (64, 32), 0)], {"block_count": 1})

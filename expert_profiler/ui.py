@@ -268,10 +268,12 @@ class App:
                       + " | ".join(f"{d.id} {d.name} {d.free_mib} / {d.total_mib} Mio libres {d.link}" for d in devices))
         for p in c.problems():
             self.log("attention : " + p)
+        if m.caution():
+            self.log("attention : " + m.caution())
         reason = m.unsupported_reason()
         if reason:
             messagebox.showwarning("Modèle non pris en charge", reason)
-        self.counts = np.zeros((len(m.main_layers), m.n_expert), np.uint64)
+        self.counts = np.zeros((len(m.expert_sizes), m.n_expert), np.uint64)
         self.glow = np.zeros(self.counts.shape, np.float32)
         self.activity = self.plan = None
         for w in self.targets_frame.winfo_children():
@@ -376,7 +378,7 @@ class App:
             check = self.load_mix("-validation")
         except ActivityError:
             check = None
-        size = np.array([layer.expert_bytes for layer in self.model.main_layers], float)
+        size = np.array(self.model.expert_sizes, float)
 
         def work():
             plan = build_plan(activity, size, targets)
@@ -567,9 +569,9 @@ class App:
         rgb = grid(self.counts.shape, self.plan.device if self.plan else None, self.counts, self.glow, "heat" if self.mode.get() == "Fréquence" else "device", only, self.view_order())
         self.photo = tk.PhotoImage(data=to_ppm(rgb, w, h), format="PPM")
         self.canvas.create_image(34, 4, image=self.photo, anchor="nw")
-        for il, layer in enumerate(self.model.main_layers):
+        for il in range(rgb.shape[0]):
             if h >= 11 or il % 5 == 0:
-                self.canvas.create_text(28, 4 + (il + 0.5) * h, text=str(layer.index), fill="#9aa4b2", anchor="e", font=("Segoe UI", 8))
+                self.canvas.create_text(28, 4 + (il + 0.5) * h, text=str(il), fill="#9aa4b2", anchor="e", font=("Segoe UI", 8))
         self.canvas.configure(scrollregion=(0, 0, 40 + rgb.shape[1] * w, 10 + rgb.shape[0] * h))
 
     def locate(self, event):
@@ -586,7 +588,7 @@ class App:
         c = self.counts[il]
         rank = int((c > c[expert]).sum()) + 1
         where = f", sur {self.plan.devices[self.plan.device[il, expert]]}" if self.plan else ""
-        return f"Couche {self.model.main_layers[il].index}, expert {expert}{where} : {int(c[expert])} activations, rang {rank}, {100 * c[expert] / max(1, c.sum()):.2f} % de la couche"
+        return f"Couche {il}, expert {expert}{where} : {int(c[expert])} activations, rang {rank}, {100 * c[expert] / max(1, c.sum()):.2f} % de la couche"
 
     def hover(self, event):
         at = self.locate(event)
@@ -602,11 +604,10 @@ class App:
 
     def find(self):
         try:
-            layer, expert = (int(x) for x in self.search.get().split(":"))
-            il = [x.index for x in self.model.main_layers].index(layer)
-            if not 0 <= expert < self.model.n_expert:
+            il, expert = (int(x) for x in self.search.get().split(":"))
+            if not 0 <= il < len(self.counts) or not 0 <= expert < self.model.n_expert:
                 raise ValueError
-        except (ValueError, AttributeError):
+        except (ValueError, TypeError):  # TypeError: no model yet
             self.detail.set("Format attendu : couche:expert, par exemple 12:200")
             return
         self.glow[il, expert] = 30  # stays visible for a few seconds
