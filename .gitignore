@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+.venv/
+
+# results and settings of a machine
+*.gguf
+*.npz
+*.placement
+*.log
+reglages.json

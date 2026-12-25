@@ -1,0 +1,20 @@
+{
+ "format": "moe-prompts",
+ "version": 1,
+ "name": "Agent autonome et appels d'outils",
+ "n_predict": 384,
+ "train": [
+  "You are an agent with tools read_file(path), run(cmd), write_file(path, text). Task: the tests of a Python project fail after a dependency upgrade. Answer with a sequence of JSON tool calls, each followed by the reason.",
+  "Tu disposes des outils `search`, `open_url` et `note`. Planifie en JSON la recherche des versions LTS de Node.js et le résumé final.",
+  "Analyse ce journal et propose les trois prochaines commandes :\nsystemd[1]: api.service: Main process exited, code=killed, status=9/KILL\nkernel: Out of memory: Killed process 2211 (node) total-vm:4123412kB\nsystemd[1]: api.service: Scheduled restart job, restart counter is at 7.",
+  "Résultat de l'outil : {\"status\":429,\"retry_after\":30,\"body\":\"rate limited\"}. Continue la tâche : importer 5000 contacts sans perdre de données. Décris les appels suivants en JSON.",
+  "Break down this goal into verifiable steps for an autonomous agent: migrate a cron-based backup script to systemd timers, with rollback.",
+  "Lis cette arborescence et dis quels fichiers ouvrir pour corriger un problème de connexion :\nsrc/app.ts src/auth/session.ts src/auth/oauth.ts src/db/index.ts src/routes/login.ts tests/login.test.ts docker-compose.yml .env.example",
+  "Here is a git conflict. Resolve it and explain the decision:\n<<<<<<< HEAD\ntimeout = 30\nretries = 5\n=======\ntimeout = config.timeout\nretries = 3\n>>>>>>> feature/config",
+  "Écris un compte rendu d'exécution pour l'utilisateur : 14 fichiers modifiés, 2 tests encore en échec, une migration non appliquée."
+ ],
+ "validation": [
+  "Tu as les outils `list_dir`, `read_file`, `patch`. Les traductions françaises ont disparu de l'application mobile depuis la version 3.4. Donne les appels JSON un par un avec leur justification.",
+  "Given tools get_weather(city) and send_mail(to, subject, body), plan a daily report workflow as JSON calls and handle a failed call."
+ ]
+}

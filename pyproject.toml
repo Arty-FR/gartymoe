@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "expert-profiler"
+dynamic = ["version"]
+description = "Placement of the experts of MoE models for llama.cpp"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.scripts]
+expert-profiler = "expert_profiler.__main__:main"
+
+[tool.setuptools]
+packages = ["expert_profiler"]
+
+[tool.setuptools.package-data]
+expert_profiler = ["activities/*.json", "studies/*.json"]
+
+[tool.setuptools.dynamic]
+version = { attr = "expert_profiler.__version__" }

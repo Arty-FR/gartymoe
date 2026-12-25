@@ -1,0 +1,169 @@
+import struct
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+from expert_profiler import autotune, hardware, session
+from expert_profiler.activity import DECODE, Activity
+from expert_profiler.config import Config
+from expert_profiler.gguf import read_model
+from expert_profiler.ui import App
+from expert_profiler.views import grid, rank_order, to_ppm
+
+from .test_core import moe_tensors, write_gguf, write_split
+
+
+class Views(unittest.TestCase):
+    def test_grid(self):
+        counts = np.array([[1, 5, 3], [0, 0, 9]])
+        device = np.array([[0, 1, 0], [1, 1, 0]])
+        plain = grid((2, 3), device, counts)
+        self.assertFalse(np.array_equal(plain[0, 0], plain[0, 1]))
+        ranked = grid((2, 3), device, counts, order=rank_order(counts))
+        np.testing.assert_array_equal(ranked[0, 0], plain[0, 1])
+        only = grid((2, 3), device, counts, only=0)
+        self.assertLess(only[0, 1].sum(), plain[0, 1].sum())
+        self.assertTrue(to_ppm(plain, 4, 5).startswith(b"P6 12 10 255\n"))
+        self.assertEqual(len(to_ppm(plain, 4, 5)), 13 + 12 * 10 * 3)
+
+
+class Window(unittest.TestCase):
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as e:
+            self.skipTest(str(e))
+        self.root.withdraw()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.errors = []
+        self.root.report_callback_exception = lambda *e: self.errors.append(e)
+        for name in ("showerror", "showinfo", "showwarning"):
+            p = mock.patch(f"tkinter.messagebox.{name}", side_effect=lambda *a, **k: self.errors.append(a))
+            p.start()
+            self.addCleanup(p.stop)
+        write_gguf(self.dir / "m.gguf", "qwen4exp", moe_tensors([0, 1, 2], 16), {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2})
+        (self.dir / "srv.exe").write_bytes(b"")
+        Config(str(self.dir / "srv.exe"), ["-m", str(self.dir / "m.gguf"), "--device", "CUDA0"]).save(self.dir / "c.json")
+        self.app = App(self.root, self.dir / "data")
+
+    def wait(self, condition):
+        end = time.time() + 20
+        while not condition() and time.time() < end and not self.errors:
+            self.root.update()
+            time.sleep(0.02)
+        self.assertEqual(self.errors, [])
+        self.assertTrue(condition())
+
+    def test_plan_and_live(self):
+        app = self.app
+        devices = [hardware.Device("CUDA0", "G", "gpu", 100, 100), hardware.Device("CPU", "C", "cpu", 1000, 1000)]
+        with mock.patch("expert_profiler.ui.hardware.detect", return_value=devices):
+            app.load_config(self.dir / "c.json")
+            self.wait(lambda: app.targets)
+        model = read_model(self.dir / "m.gguf").to_dict()
+        used = np.zeros((40, 2, 16), bool)
+        used[:, :, 3] = used[:, :, 9] = True
+        counts = np.zeros((2, 2, 16), np.uint64)
+        counts[DECODE] = used.sum(0)
+        a = Activity(model, counts, np.packbits(used, axis=2, bitorder="little"), np.ones(40, np.uint8), np.ones(40, np.uint16), np.zeros(40, np.uint32), {"passes": 40, "name": "x"})
+        a.save(app.folder / "agent.npz")
+        app.refresh_activities()
+        app.targets[0]["mib"].set(4 * a.model["n_expert"] and 0.03)
+        app.compute()
+        self.wait(lambda: app.plan is not None)
+        self.assertTrue((app.plan.device[:, [3, 9]] == 0).all())
+        self.assertIn("LLAMA_EXPERT_PLACEMENT", app.planned_config().env)
+
+        trace = self.dir / "t.bin"
+        body = struct.pack("<4HiI", 0, 1, 1, 1, 0, 0) + struct.pack("<5H", 1, 1, 2, 4, 5)
+        record = struct.pack("<I", len(body)) + body
+        trace.write_bytes(b"MOETRACE" + struct.pack("<4I", 1, 3, 16, 0) + record + record[:7])
+        process = mock.Mock()
+        process.poll.return_value = None
+        app.live = [process, mock.Mock(), trace, 0]
+        app.read_live()
+        self.assertEqual(app.counts[1, 4], 1)
+        with open(trace, "ab") as f:
+            f.write(record[7:])
+        app.read_live()
+        self.assertEqual(app.counts[1, 4], 2)
+        self.assertGreater(app.glow[1, 5], 0)
+        app.show_mix()
+        app.search.insert(0, "1:9")
+        app.find()
+        app.draw()
+        app.stop_live()
+        self.assertIn("expert 9", app.detail.get())
+        process.kill.assert_called_once()
+        self.assertEqual(self.errors, [])
+        app.close()
+
+    def test_start(self):
+        app, tab = self.app, self.app.start
+        devices = [hardware.Device("CUDA0", "G", "gpu", 12000, 11000), hardware.Device("CPU", "C", "cpu", 32000, 30000)]
+        paths = write_split(self.dir, "big", [moe_tensors([0], 16), moe_tensors([1], 16), moe_tensors([2], 16)], {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2, "context_length": 1 << 20})
+        tab.settings["server"] = str(self.dir / "srv.exe")
+        with mock.patch("expert_profiler.simple.hardware.detect", return_value=devices):
+            tab.open_model(paths[2])  # any part of the model
+            self.wait(lambda: app.model)
+        self.assertEqual(app.config.get("-m"), str(paths[0]))
+        self.assertEqual(app.config.get("-ctk"), "q8_0")
+        self.assertIn("3 fichiers", tab.model_text.get())
+        self.assertIn("^blk[.]2[.]", app.config.get("-ot"))  # the auxiliary layer stays on the first GPU
+
+        speeds = {32768: 80.0, 262144: 60.0, 1 << 20: 30.0}
+
+        def run(tuner, k, r, log):
+            if r.candidate.context not in speeds:
+                raise session.SessionError("serveur arrete")
+            r.speed = speeds[r.candidate.context] - (10 if r.candidate.draft != 2 else 0)
+        collected = []
+
+        def collect(config, model, rows, *_):
+            collected.extend(k for k, _ in rows)
+            return {k: autotune.neutral_activity(app.model) for k, _ in rows}
+        with mock.patch.object(autotune.Tuner, "run", run), mock.patch("expert_profiler.autotune.estimate", return_value={}), mock.patch("expert_profiler.simple.session.collect", collect):
+            tab.optimize()
+            self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
+            n = len(collected)
+            tab.optimize()
+            self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
+        self.assertEqual((n, len(collected)), (len(tab.uses), n))  # recorded once
+        self.assertTrue(any(not r.ok for r in tab.results))
+        self.assertEqual(len(tab.table.get_children()), len(tab.results))
+
+        tab.balance.set(1)
+        tab.choose()
+        self.assertEqual(tab.chosen.candidate.context, 1 << 20)
+        tab.min_speed.set("70,5")
+        tab.choose()
+        self.assertEqual(tab.chosen.candidate.context, 32768)
+        tab.min_speed.set("500")
+        tab.choose()
+        self.assertIsNone(tab.chosen)
+        self.assertEqual(str(tab.buttons[0]["state"]), "disabled")
+
+        # the chart: hover and click on a point
+        self.root.deiconify()
+        self.root.update()
+        x, y, r = next(p for p in tab.chart.points if p[2].ok and p[2].candidate.context == 1 << 20 and p[2].speed == 30)
+        event = mock.Mock(x=x + 9, y=y - 9)
+        tab.chart.hover(event)
+        self.assertTrue(tab.chart.find_withtag("tip"))
+        tab.chart.click(event)
+        self.assertIs(tab.chosen, r)
+        with mock.patch("expert_profiler.simple.autotune.open_launcher") as opened:
+            tab.launch()
+        self.assertIn(paths[0].name, Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
+        self.assertEqual(self.errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

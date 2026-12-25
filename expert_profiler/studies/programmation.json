@@ -1,0 +1,253 @@
+{
+ "format": "moe-study",
+ "version": 1,
+ "name": "programmation",
+ "factors": [
+  "code",
+  "topic",
+  "language"
+ ],
+ "n_predict": 256,
+ "items": [
+  {
+   "code": "Python",
+   "topic": "lru",
+   "language": "fr",
+   "prompt": "Écris en Python un cache LRU de taille fixe avec lecture et écriture en temps constant, puis un petit programme de test. Donne seulement le code."
+  },
+  {
+   "code": "Python",
+   "topic": "lru",
+   "language": "en",
+   "prompt": "Write in Python a fixed-size LRU cache with constant-time read and write, then a small test program. Give only the code."
+  },
+  {
+   "code": "C++",
+   "topic": "lru",
+   "language": "fr",
+   "prompt": "Écris en C++ un cache LRU de taille fixe avec lecture et écriture en temps constant, puis un petit programme de test. Donne seulement le code."
+  },
+  {
+   "code": "C++",
+   "topic": "lru",
+   "language": "en",
+   "prompt": "Write in C++ a fixed-size LRU cache with constant-time read and write, then a small test program. Give only the code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "lru",
+   "language": "fr",
+   "prompt": "Écris en JavaScript un cache LRU de taille fixe avec lecture et écriture en temps constant, puis un petit programme de test. Donne seulement le code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "lru",
+   "language": "en",
+   "prompt": "Write in JavaScript a fixed-size LRU cache with constant-time read and write, then a small test program. Give only the code."
+  },
+  {
+   "code": "Rust",
+   "topic": "lru",
+   "language": "fr",
+   "prompt": "Écris en Rust un cache LRU de taille fixe avec lecture et écriture en temps constant, puis un petit programme de test. Donne seulement le code."
+  },
+  {
+   "code": "Rust",
+   "topic": "lru",
+   "language": "en",
+   "prompt": "Write in Rust a fixed-size LRU cache with constant-time read and write, then a small test program. Give only the code."
+  },
+  {
+   "code": "Java",
+   "topic": "lru",
+   "language": "fr",
+   "prompt": "Écris en Java un cache LRU de taille fixe avec lecture et écriture en temps constant, puis un petit programme de test. Donne seulement le code."
+  },
+  {
+   "code": "Java",
+   "topic": "lru",
+   "language": "en",
+   "prompt": "Write in Java a fixed-size LRU cache with constant-time read and write, then a small test program. Give only the code."
+  },
+  {
+   "code": "Python",
+   "topic": "graphe",
+   "language": "fr",
+   "prompt": "Écris en Python l'algorithme de Dijkstra sur un graphe pondéré lu depuis du texte, avec affichage du chemin. Donne seulement le code."
+  },
+  {
+   "code": "Python",
+   "topic": "graphe",
+   "language": "en",
+   "prompt": "Write in Python Dijkstra's algorithm on a weighted graph read from text, and print the path. Give only the code."
+  },
+  {
+   "code": "C++",
+   "topic": "graphe",
+   "language": "fr",
+   "prompt": "Écris en C++ l'algorithme de Dijkstra sur un graphe pondéré lu depuis du texte, avec affichage du chemin. Donne seulement le code."
+  },
+  {
+   "code": "C++",
+   "topic": "graphe",
+   "language": "en",
+   "prompt": "Write in C++ Dijkstra's algorithm on a weighted graph read from text, and print the path. Give only the code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "graphe",
+   "language": "fr",
+   "prompt": "Écris en JavaScript l'algorithme de Dijkstra sur un graphe pondéré lu depuis du texte, avec affichage du chemin. Donne seulement le code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "graphe",
+   "language": "en",
+   "prompt": "Write in JavaScript Dijkstra's algorithm on a weighted graph read from text, and print the path. Give only the code."
+  },
+  {
+   "code": "Rust",
+   "topic": "graphe",
+   "language": "fr",
+   "prompt": "Écris en Rust l'algorithme de Dijkstra sur un graphe pondéré lu depuis du texte, avec affichage du chemin. Donne seulement le code."
+  },
+  {
+   "code": "Rust",
+   "topic": "graphe",
+   "language": "en",
+   "prompt": "Write in Rust Dijkstra's algorithm on a weighted graph read from text, and print the path. Give only the code."
+  },
+  {
+   "code": "Java",
+   "topic": "graphe",
+   "language": "fr",
+   "prompt": "Écris en Java l'algorithme de Dijkstra sur un graphe pondéré lu depuis du texte, avec affichage du chemin. Donne seulement le code."
+  },
+  {
+   "code": "Java",
+   "topic": "graphe",
+   "language": "en",
+   "prompt": "Write in Java Dijkstra's algorithm on a weighted graph read from text, and print the path. Give only the code."
+  },
+  {
+   "code": "Python",
+   "topic": "analyse",
+   "language": "fr",
+   "prompt": "Écris en Python un analyseur d'expressions arithmétiques avec parenthèses et priorités, avec gestion des erreurs. Donne seulement le code."
+  },
+  {
+   "code": "Python",
+   "topic": "analyse",
+   "language": "en",
+   "prompt": "Write in Python a parser for arithmetic expressions with parentheses and precedence, with error handling. Give only the code."
+  },
+  {
+   "code": "C++",
+   "topic": "analyse",
+   "language": "fr",
+   "prompt": "Écris en C++ un analyseur d'expressions arithmétiques avec parenthèses et priorités, avec gestion des erreurs. Donne seulement le code."
+  },
+  {
+   "code": "C++",
+   "topic": "analyse",
+   "language": "en",
+   "prompt": "Write in C++ a parser for arithmetic expressions with parentheses and precedence, with error handling. Give only the code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "analyse",
+   "language": "fr",
+   "prompt": "Écris en JavaScript un analyseur d'expressions arithmétiques avec parenthèses et priorités, avec gestion des erreurs. Donne seulement le code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "analyse",
+   "language": "en",
+   "prompt": "Write in JavaScript a parser for arithmetic expressions with parentheses and precedence, with error handling. Give only the code."
+  },
+  {
+   "code": "Rust",
+   "topic": "analyse",
+   "language": "fr",
+   "prompt": "Écris en Rust un analyseur d'expressions arithmétiques avec parenthèses et priorités, avec gestion des erreurs. Donne seulement le code."
+  },
+  {
+   "code": "Rust",
+   "topic": "analyse",
+   "language": "en",
+   "prompt": "Write in Rust a parser for arithmetic expressions with parentheses and precedence, with error handling. Give only the code."
+  },
+  {
+   "code": "Java",
+   "topic": "analyse",
+   "language": "fr",
+   "prompt": "Écris en Java un analyseur d'expressions arithmétiques avec parenthèses et priorités, avec gestion des erreurs. Donne seulement le code."
+  },
+  {
+   "code": "Java",
+   "topic": "analyse",
+   "language": "en",
+   "prompt": "Write in Java a parser for arithmetic expressions with parentheses and precedence, with error handling. Give only the code."
+  },
+  {
+   "code": "Python",
+   "topic": "file",
+   "language": "fr",
+   "prompt": "Écris en Python une file de tâches avec plusieurs travailleurs concurrents et un arrêt propre. Donne seulement le code."
+  },
+  {
+   "code": "Python",
+   "topic": "file",
+   "language": "en",
+   "prompt": "Write in Python a task queue with several concurrent workers and a clean shutdown. Give only the code."
+  },
+  {
+   "code": "C++",
+   "topic": "file",
+   "language": "fr",
+   "prompt": "Écris en C++ une file de tâches avec plusieurs travailleurs concurrents et un arrêt propre. Donne seulement le code."
+  },
+  {
+   "code": "C++",
+   "topic": "file",
+   "language": "en",
+   "prompt": "Write in C++ a task queue with several concurrent workers and a clean shutdown. Give only the code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "file",
+   "language": "fr",
+   "prompt": "Écris en JavaScript une file de tâches avec plusieurs travailleurs concurrents et un arrêt propre. Donne seulement le code."
+  },
+  {
+   "code": "JavaScript",
+   "topic": "file",
+   "language": "en",
+   "prompt": "Write in JavaScript a task queue with several concurrent workers and a clean shutdown. Give only the code."
+  },
+  {
+   "code": "Rust",
+   "topic": "file",
+   "language": "fr",
+   "prompt": "Écris en Rust une file de tâches avec plusieurs travailleurs concurrents et un arrêt propre. Donne seulement le code."
+  },
+  {
+   "code": "Rust",
+   "topic": "file",
+   "language": "en",
+   "prompt": "Write in Rust a task queue with several concurrent workers and a clean shutdown. Give only the code."
+  },
+  {
+   "code": "Java",
+   "topic": "file",
+   "language": "fr",
+   "prompt": "Écris en Java une file de tâches avec plusieurs travailleurs concurrents et un arrêt propre. Donne seulement le code."
+  },
+  {
+   "code": "Java",
+   "topic": "file",
+   "language": "en",
+   "prompt": "Write in Java a task queue with several concurrent workers and a clean shutdown. Give only the code."
+  }
+ ]
+}

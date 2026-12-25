@@ -1,0 +1,574 @@
+{
+ "format": "moe-study",
+ "version": 1,
+ "name": "langues",
+ "factors": [
+  "language",
+  "topic",
+  "activity",
+  "length"
+ ],
+ "n_predict": 256,
+ "items": [
+  {
+   "language": "fr",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : les trous noirs."
+  },
+  {
+   "language": "fr",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexte : une étoile très massive épuise son combustible, son cœur s'effondre et la gravité devient si forte que la lumière ne peut plus sortir. Les astronomes observent la matière chauffée qui tourne autour, les étoiles voisines dont l'orbite est déviée, et les ondes gravitationnelles émises quand deux de ces objets fusionnent.\n\nExplique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : les trous noirs."
+  },
+  {
+   "language": "en",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explain this topic clearly to a curious adult, in paragraphs, without any list: black holes."
+  },
+  {
+   "language": "en",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Context: a very massive star runs out of fuel, its core collapses and gravity becomes so strong that light can no longer escape. Astronomers observe the heated matter that orbits around it, the nearby stars whose path is deflected, and the gravitational waves emitted when two of these objects merge.\n\nExplain this topic clearly to a curious adult, in paragraphs, without any list: black holes."
+  },
+  {
+   "language": "zh",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：黑洞。"
+  },
+  {
+   "language": "zh",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "背景：一颗质量极大的恒星耗尽燃料后，核心坍缩，引力变得非常强，连光也无法逃逸。天文学家观察围绕它旋转的高温物质、轨道被偏转的邻近恒星，以及两个这样的天体合并时发出的引力波。\n\n请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：黑洞。"
+  },
+  {
+   "language": "de",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Erkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: Schwarze Löcher."
+  },
+  {
+   "language": "de",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Kontext: Ein sehr massereicher Stern verbraucht seinen Brennstoff, sein Kern stürzt zusammen und die Schwerkraft wird so stark, dass kein Licht mehr entkommen kann. Astronomen beobachten die erhitzte Materie, die ihn umkreist, die benachbarten Sterne, deren Bahn abgelenkt wird, und die Gravitationswellen, die beim Verschmelzen zweier solcher Objekte entstehen.\n\nErkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: Schwarze Löcher."
+  },
+  {
+   "language": "es",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explica claramente este tema a un adulto curioso, en párrafos, sin listas: los agujeros negros."
+  },
+  {
+   "language": "es",
+   "topic": "trous-noirs",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexto: una estrella muy masiva agota su combustible, su núcleo se derrumba y la gravedad se vuelve tan fuerte que la luz ya no puede salir. Los astrónomos observan la materia caliente que gira a su alrededor, las estrellas vecinas cuya órbita se desvía y las ondas gravitacionales emitidas cuando dos de estos objetos se fusionan.\n\nExplica claramente este tema a un adulto curioso, en párrafos, sin listas: los agujeros negros."
+  },
+  {
+   "language": "fr",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Écris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : les trous noirs."
+  },
+  {
+   "language": "fr",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexte : une étoile très massive épuise son combustible, son cœur s'effondre et la gravité devient si forte que la lumière ne peut plus sortir. Les astronomes observent la matière chauffée qui tourne autour, les étoiles voisines dont l'orbite est déviée, et les ondes gravitationnelles émises quand deux de ces objets fusionnent.\n\nÉcris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : les trous noirs."
+  },
+  {
+   "language": "en",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Write a short story with two characters and a dialogue, inspired by this topic: black holes."
+  },
+  {
+   "language": "en",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Context: a very massive star runs out of fuel, its core collapses and gravity becomes so strong that light can no longer escape. Astronomers observe the heated matter that orbits around it, the nearby stars whose path is deflected, and the gravitational waves emitted when two of these objects merge.\n\nWrite a short story with two characters and a dialogue, inspired by this topic: black holes."
+  },
+  {
+   "language": "zh",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "请以这个主题为灵感，写一个有两个人物和对话的短篇故事：黑洞。"
+  },
+  {
+   "language": "zh",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "背景：一颗质量极大的恒星耗尽燃料后，核心坍缩，引力变得非常强，连光也无法逃逸。天文学家观察围绕它旋转的高温物质、轨道被偏转的邻近恒星，以及两个这样的天体合并时发出的引力波。\n\n请以这个主题为灵感，写一个有两个人物和对话的短篇故事：黑洞。"
+  },
+  {
+   "language": "de",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Schreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: Schwarze Löcher."
+  },
+  {
+   "language": "de",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Kontext: Ein sehr massereicher Stern verbraucht seinen Brennstoff, sein Kern stürzt zusammen und die Schwerkraft wird so stark, dass kein Licht mehr entkommen kann. Astronomen beobachten die erhitzte Materie, die ihn umkreist, die benachbarten Sterne, deren Bahn abgelenkt wird, und die Gravitationswellen, die beim Verschmelzen zweier solcher Objekte entstehen.\n\nSchreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: Schwarze Löcher."
+  },
+  {
+   "language": "es",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Escribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: los agujeros negros."
+  },
+  {
+   "language": "es",
+   "topic": "trous-noirs",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexto: una estrella muy masiva agota su combustible, su núcleo se derrumba y la gravedad se vuelve tan fuerte que la luz ya no puede salir. Los astrónomos observan la materia caliente que gira a su alrededor, las estrellas vecinas cuya órbita se desvía y las ondas gravitacionales emitidas cuando dos de estos objetos se fusionan.\n\nEscribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: los agujeros negros."
+  },
+  {
+   "language": "fr",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : la Révolution française."
+  },
+  {
+   "language": "fr",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexte : à la fin du XVIIIe siècle, l'État est endetté, le prix du pain augmente et les impôts pèsent surtout sur le peuple. Le roi convoque les états généraux en 1789. Quelques années plus tard, la monarchie est abolie, une république est proclamée et l'Europe entre en guerre.\n\nExplique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : la Révolution française."
+  },
+  {
+   "language": "en",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explain this topic clearly to a curious adult, in paragraphs, without any list: the French Revolution."
+  },
+  {
+   "language": "en",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Context: at the end of the eighteenth century, the state is in debt, the price of bread is rising and taxes weigh mostly on the common people. The king calls the Estates General in 1789. A few years later, the monarchy is abolished, a republic is proclaimed and Europe goes to war.\n\nExplain this topic clearly to a curious adult, in paragraphs, without any list: the French Revolution."
+  },
+  {
+   "language": "zh",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：法国大革命。"
+  },
+  {
+   "language": "zh",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "背景：十八世纪末，国家负债累累，面包价格上涨，税负主要由平民承担。国王于1789年召开三级会议。几年之后，君主制被废除，共和国宣告成立，欧洲陷入战争。\n\n请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：法国大革命。"
+  },
+  {
+   "language": "de",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Erkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Französische Revolution."
+  },
+  {
+   "language": "de",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Kontext: Am Ende des achtzehnten Jahrhunderts ist der Staat verschuldet, der Brotpreis steigt und die Steuern lasten vor allem auf dem Volk. Der König beruft 1789 die Generalstände ein. Einige Jahre später wird die Monarchie abgeschafft, eine Republik ausgerufen und Europa zieht in den Krieg.\n\nErkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Französische Revolution."
+  },
+  {
+   "language": "es",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explica claramente este tema a un adulto curioso, en párrafos, sin listas: la Revolución francesa."
+  },
+  {
+   "language": "es",
+   "topic": "revolution",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexto: a finales del siglo XVIII, el Estado está endeudado, el precio del pan sube y los impuestos pesan sobre todo en el pueblo. El rey convoca los Estados Generales en 1789. Unos años después, la monarquía es abolida, se proclama una república y Europa entra en guerra.\n\nExplica claramente este tema a un adulto curioso, en párrafos, sin listas: la Revolución francesa."
+  },
+  {
+   "language": "fr",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Écris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : la Révolution française."
+  },
+  {
+   "language": "fr",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexte : à la fin du XVIIIe siècle, l'État est endetté, le prix du pain augmente et les impôts pèsent surtout sur le peuple. Le roi convoque les états généraux en 1789. Quelques années plus tard, la monarchie est abolie, une république est proclamée et l'Europe entre en guerre.\n\nÉcris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : la Révolution française."
+  },
+  {
+   "language": "en",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Write a short story with two characters and a dialogue, inspired by this topic: the French Revolution."
+  },
+  {
+   "language": "en",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Context: at the end of the eighteenth century, the state is in debt, the price of bread is rising and taxes weigh mostly on the common people. The king calls the Estates General in 1789. A few years later, the monarchy is abolished, a republic is proclaimed and Europe goes to war.\n\nWrite a short story with two characters and a dialogue, inspired by this topic: the French Revolution."
+  },
+  {
+   "language": "zh",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "请以这个主题为灵感，写一个有两个人物和对话的短篇故事：法国大革命。"
+  },
+  {
+   "language": "zh",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "背景：十八世纪末，国家负债累累，面包价格上涨，税负主要由平民承担。国王于1789年召开三级会议。几年之后，君主制被废除，共和国宣告成立，欧洲陷入战争。\n\n请以这个主题为灵感，写一个有两个人物和对话的短篇故事：法国大革命。"
+  },
+  {
+   "language": "de",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Schreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Französische Revolution."
+  },
+  {
+   "language": "de",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Kontext: Am Ende des achtzehnten Jahrhunderts ist der Staat verschuldet, der Brotpreis steigt und die Steuern lasten vor allem auf dem Volk. Der König beruft 1789 die Generalstände ein. Einige Jahre später wird die Monarchie abgeschafft, eine Republik ausgerufen und Europa zieht in den Krieg.\n\nSchreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Französische Revolution."
+  },
+  {
+   "language": "es",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Escribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la Revolución francesa."
+  },
+  {
+   "language": "es",
+   "topic": "revolution",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexto: a finales del siglo XVIII, el Estado está endeudado, el precio del pan sube y los impuestos pesan sobre todo en el pueblo. El rey convoca los Estados Generales en 1789. Unos años después, la monarquía es abolida, se proclama una república y Europa entra en guerra.\n\nEscribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la Revolución francesa."
+  },
+  {
+   "language": "fr",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : la fabrication du pain au levain."
+  },
+  {
+   "language": "fr",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexte : on mélange de la farine, de l'eau, du sel et un levain actif. La pâte repose plusieurs heures, on la plie pour lui donner de la force, puis on la façonne et on la cuit dans un four très chaud avec de la vapeur. La température de la pièce change beaucoup la durée de la fermentation.\n\nExplique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : la fabrication du pain au levain."
+  },
+  {
+   "language": "en",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explain this topic clearly to a curious adult, in paragraphs, without any list: sourdough bread making."
+  },
+  {
+   "language": "en",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Context: flour, water, salt and an active starter are mixed together. The dough rests for several hours, it is folded to give it strength, then it is shaped and baked in a very hot oven with steam. The temperature of the room greatly changes the length of the fermentation.\n\nExplain this topic clearly to a curious adult, in paragraphs, without any list: sourdough bread making."
+  },
+  {
+   "language": "zh",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：天然酵母面包的制作。"
+  },
+  {
+   "language": "zh",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "背景：将面粉、水、盐和活性酵种混合。面团静置数小时，通过折叠增加筋度，然后整形，放入有蒸汽的高温烤箱中烘烤。室温对发酵时间的影响很大。\n\n请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：天然酵母面包的制作。"
+  },
+  {
+   "language": "de",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Erkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Herstellung von Sauerteigbrot."
+  },
+  {
+   "language": "de",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Kontext: Mehl, Wasser, Salz und ein aktiver Sauerteig werden vermischt. Der Teig ruht mehrere Stunden, er wird gefaltet, damit er Kraft bekommt, dann wird er geformt und in einem sehr heißen Ofen mit Dampf gebacken. Die Raumtemperatur verändert die Dauer der Gärung stark.\n\nErkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Herstellung von Sauerteigbrot."
+  },
+  {
+   "language": "es",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explica claramente este tema a un adulto curioso, en párrafos, sin listas: la elaboración del pan de masa madre."
+  },
+  {
+   "language": "es",
+   "topic": "pain",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexto: se mezclan harina, agua, sal y una masa madre activa. La masa reposa varias horas, se pliega para darle fuerza, luego se le da forma y se cuece en un horno muy caliente con vapor. La temperatura de la habitación cambia mucho la duración de la fermentación.\n\nExplica claramente este tema a un adulto curioso, en párrafos, sin listas: la elaboración del pan de masa madre."
+  },
+  {
+   "language": "fr",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Écris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : la fabrication du pain au levain."
+  },
+  {
+   "language": "fr",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexte : on mélange de la farine, de l'eau, du sel et un levain actif. La pâte repose plusieurs heures, on la plie pour lui donner de la force, puis on la façonne et on la cuit dans un four très chaud avec de la vapeur. La température de la pièce change beaucoup la durée de la fermentation.\n\nÉcris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : la fabrication du pain au levain."
+  },
+  {
+   "language": "en",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Write a short story with two characters and a dialogue, inspired by this topic: sourdough bread making."
+  },
+  {
+   "language": "en",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Context: flour, water, salt and an active starter are mixed together. The dough rests for several hours, it is folded to give it strength, then it is shaped and baked in a very hot oven with steam. The temperature of the room greatly changes the length of the fermentation.\n\nWrite a short story with two characters and a dialogue, inspired by this topic: sourdough bread making."
+  },
+  {
+   "language": "zh",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "请以这个主题为灵感，写一个有两个人物和对话的短篇故事：天然酵母面包的制作。"
+  },
+  {
+   "language": "zh",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "背景：将面粉、水、盐和活性酵种混合。面团静置数小时，通过折叠增加筋度，然后整形，放入有蒸汽的高温烤箱中烘烤。室温对发酵时间的影响很大。\n\n请以这个主题为灵感，写一个有两个人物和对话的短篇故事：天然酵母面包的制作。"
+  },
+  {
+   "language": "de",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Schreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Herstellung von Sauerteigbrot."
+  },
+  {
+   "language": "de",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Kontext: Mehl, Wasser, Salz und ein aktiver Sauerteig werden vermischt. Der Teig ruht mehrere Stunden, er wird gefaltet, damit er Kraft bekommt, dann wird er geformt und in einem sehr heißen Ofen mit Dampf gebacken. Die Raumtemperatur verändert die Dauer der Gärung stark.\n\nSchreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Herstellung von Sauerteigbrot."
+  },
+  {
+   "language": "es",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Escribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la elaboración del pan de masa madre."
+  },
+  {
+   "language": "es",
+   "topic": "pain",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexto: se mezclan harina, agua, sal y una masa madre activa. La masa reposa varias horas, se pliega para darle fuerza, luego se le da forma y se cuece en un horno muy caliente con vapor. La temperatura de la habitación cambia mucho la duración de la fermentación.\n\nEscribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la elaboración del pan de masa madre."
+  },
+  {
+   "language": "fr",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : le choix entre louer et acheter son logement."
+  },
+  {
+   "language": "fr",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexte : un couple avec un enfant vit dans une grande ville. Le loyer représente un tiers de ses revenus et ses économies couvrent un dixième du prix d'un appartement. L'un des deux pourrait changer de travail dans trois ans. Les taux d'intérêt ont augmenté et l'entretien d'un bien coûte cher.\n\nExplique clairement ce sujet à un adulte curieux, en paragraphes, sans liste : le choix entre louer et acheter son logement."
+  },
+  {
+   "language": "en",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explain this topic clearly to a curious adult, in paragraphs, without any list: the choice between renting and buying a home."
+  },
+  {
+   "language": "en",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Context: a couple with one child lives in a large city. The rent takes one third of their income and their savings cover one tenth of the price of an apartment. One of them may change jobs in three years. Interest rates have gone up and maintaining a property is expensive.\n\nExplain this topic clearly to a curious adult, in paragraphs, without any list: the choice between renting and buying a home."
+  },
+  {
+   "language": "zh",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：租房与买房之间的选择。"
+  },
+  {
+   "language": "zh",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "背景：一对有一个孩子的夫妻住在大城市。房租占他们收入的三分之一，积蓄相当于一套公寓价格的十分之一。其中一人三年后可能会换工作。利率已经上升，房屋维护费用也很高。\n\n请用段落（不要使用列表）向一位好奇的成年人清楚地解释这个主题：租房与买房之间的选择。"
+  },
+  {
+   "language": "de",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Erkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Wahl zwischen Mieten und Kaufen einer Wohnung."
+  },
+  {
+   "language": "de",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Kontext: Ein Paar mit einem Kind lebt in einer Großstadt. Die Miete beträgt ein Drittel des Einkommens und die Ersparnisse decken ein Zehntel des Preises einer Wohnung. Einer von beiden könnte in drei Jahren die Arbeit wechseln. Die Zinsen sind gestiegen und die Instandhaltung einer Immobilie ist teuer.\n\nErkläre dieses Thema einem neugierigen Erwachsenen klar, in Absätzen, ohne Liste: die Wahl zwischen Mieten und Kaufen einer Wohnung."
+  },
+  {
+   "language": "es",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "court",
+   "prompt": "Explica claramente este tema a un adulto curioso, en párrafos, sin listas: la elección entre alquilar y comprar una vivienda."
+  },
+  {
+   "language": "es",
+   "topic": "logement",
+   "activity": "explication",
+   "length": "long",
+   "prompt": "Contexto: una pareja con un hijo vive en una gran ciudad. El alquiler representa un tercio de sus ingresos y sus ahorros cubren una décima parte del precio de un apartamento. Uno de los dos podría cambiar de trabajo dentro de tres años. Los tipos de interés han subido y el mantenimiento de una propiedad es caro.\n\nExplica claramente este tema a un adulto curioso, en párrafos, sin listas: la elección entre alquilar y comprar una vivienda."
+  },
+  {
+   "language": "fr",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Écris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : le choix entre louer et acheter son logement."
+  },
+  {
+   "language": "fr",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexte : un couple avec un enfant vit dans une grande ville. Le loyer représente un tiers de ses revenus et ses économies couvrent un dixième du prix d'un appartement. L'un des deux pourrait changer de travail dans trois ans. Les taux d'intérêt ont augmenté et l'entretien d'un bien coûte cher.\n\nÉcris une courte histoire avec deux personnages et un dialogue, inspirée de ce sujet : le choix entre louer et acheter son logement."
+  },
+  {
+   "language": "en",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Write a short story with two characters and a dialogue, inspired by this topic: the choice between renting and buying a home."
+  },
+  {
+   "language": "en",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Context: a couple with one child lives in a large city. The rent takes one third of their income and their savings cover one tenth of the price of an apartment. One of them may change jobs in three years. Interest rates have gone up and maintaining a property is expensive.\n\nWrite a short story with two characters and a dialogue, inspired by this topic: the choice between renting and buying a home."
+  },
+  {
+   "language": "zh",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "请以这个主题为灵感，写一个有两个人物和对话的短篇故事：租房与买房之间的选择。"
+  },
+  {
+   "language": "zh",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "背景：一对有一个孩子的夫妻住在大城市。房租占他们收入的三分之一，积蓄相当于一套公寓价格的十分之一。其中一人三年后可能会换工作。利率已经上升，房屋维护费用也很高。\n\n请以这个主题为灵感，写一个有两个人物和对话的短篇故事：租房与买房之间的选择。"
+  },
+  {
+   "language": "de",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Schreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Wahl zwischen Mieten und Kaufen einer Wohnung."
+  },
+  {
+   "language": "de",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Kontext: Ein Paar mit einem Kind lebt in einer Großstadt. Die Miete beträgt ein Drittel des Einkommens und die Ersparnisse decken ein Zehntel des Preises einer Wohnung. Einer von beiden könnte in drei Jahren die Arbeit wechseln. Die Zinsen sind gestiegen und die Instandhaltung einer Immobilie ist teuer.\n\nSchreibe eine kurze Geschichte mit zwei Figuren und einem Dialog, inspiriert von diesem Thema: die Wahl zwischen Mieten und Kaufen einer Wohnung."
+  },
+  {
+   "language": "es",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "court",
+   "prompt": "Escribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la elección entre alquilar y comprar una vivienda."
+  },
+  {
+   "language": "es",
+   "topic": "logement",
+   "activity": "recit",
+   "length": "long",
+   "prompt": "Contexto: una pareja con un hijo vive en una gran ciudad. El alquiler representa un tercio de sus ingresos y sus ahorros cubren una décima parte del precio de un apartamento. Uno de los dos podría cambiar de trabajo dentro de tres años. Los tipos de interés han subido y el mantenimiento de una propiedad es caro.\n\nEscribe un cuento corto con dos personajes y un diálogo, inspirado en este tema: la elección entre alquilar y comprar una vivienda."
+  }
+ ]
+}

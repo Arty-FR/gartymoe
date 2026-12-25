@@ -1,0 +1,626 @@
+"""Desktop application: python -m expert_profiler ui"""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+import tkinter as tk
+import traceback
+from datetime import datetime
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+import numpy as np
+
+from . import __version__, hardware, session
+from .activity import DECODE, TRACE_HEADER, Activity, ActivityError, merge, trace_header, trace_records
+from .config import Config, start
+from .gguf import read_model
+from .placement import DEFAULT_COSTS, Plan, Target, build_plan, device_mib, evaluate
+from .simple import StartTab
+from .views import PALETTE, grid, rank_order, to_ppm
+
+
+class Cancelled(Exception):
+    pass
+
+
+class App:
+    def __init__(self, root: tk.Tk, folder: Path):
+        self.root, self.folder = root, folder
+        folder.mkdir(parents=True, exist_ok=True)
+        self.config: Config | None = None
+        self.model = None
+        self.plan: Plan | None = None
+        self.activity: Activity | None = None
+        self.counts = self.glow = None
+        self.live = None        # (process, log, trace path, read position)
+        self.worker = None
+        self.cancel = threading.Event()
+        self.events: queue.Queue = queue.Queue()
+        self.photo = None
+        self.dirty = True
+        root.title(f"Expert Profiler {__version__}")
+        root.geometry("1320x860")
+        root.minsize(900, 600)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.build()
+        self.tick()
+
+    # widgets
+
+    def build(self):
+        top = ttk.Frame(self.root, padding=8)
+        top.pack(fill="x")
+        ttk.Button(top, text="Ouvrir un BAT ou une configuration...", command=self.open_config).pack(side="left")
+        self.stop_button = ttk.Button(top, text="Annuler la tâche", command=self.stop_task, state="disabled")
+        self.stop_button.pack(side="right")
+        self.status = tk.StringVar(value="Aucune configuration")
+        ttk.Label(top, textvariable=self.status).pack(side="right", padx=12)
+        self.info = tk.StringVar(value="Choisissez un modèle ci-dessous, ou ouvrez le BAT qui lance déjà llama-server : il ne sera pas modifié.")
+        ttk.Label(self.root, textvariable=self.info, padding=(10, 0, 10, 6), justify="left").pack(fill="x")
+        self.tabs = ttk.Notebook(self.root)
+        self.tabs.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        for title, build in (("Démarrer", self.build_start), ("Experts", self.build_grid), ("Activités", self.build_activities), ("Placement", self.build_placement), ("Mesures", self.build_bench), ("Journal", self.build_log)):
+            frame = ttk.Frame(self.tabs, padding=8)
+            self.tabs.add(frame, text=title)
+            build(frame)
+
+    def build_start(self, frame):
+        self.start = StartTab(self, frame)
+
+    def build_grid(self, frame):
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x")
+        self.live_button = ttk.Button(bar, text="Démarrer le serveur et observer", command=self.toggle_live)
+        self.live_button.pack(side="left")
+        self.mode, self.order, self.only = tk.StringVar(value="Périphérique"), tk.StringVar(value="Identifiant"), tk.StringVar(value="Tous")
+        self.zoom = tk.IntVar(value=0)
+        for label, var, values in (("Couleur", self.mode, ["Périphérique", "Fréquence"]), ("Ordre", self.order, ["Identifiant", "Rang"]), ("Afficher", self.only, ["Tous"])):
+            ttk.Label(bar, text=label).pack(side="left", padx=(14, 4))
+            box = ttk.Combobox(bar, textvariable=var, values=values, state="readonly", width=13)
+            box.pack(side="left")
+            box.bind("<<ComboboxSelected>>", lambda _: self.redraw())
+        self.only_box = box
+        ttk.Label(bar, text="Zoom").pack(side="left", padx=(14, 4))
+        ttk.Scale(bar, from_=0, to=12, variable=self.zoom, command=lambda _: self.redraw(), length=110).pack(side="left")
+        ttk.Label(bar, text="Chercher couche:expert").pack(side="left", padx=(14, 4))
+        self.search = ttk.Entry(bar, width=9)
+        self.search.pack(side="left")
+        self.search.bind("<Return>", lambda _: self.find())
+        self.legend = ttk.Frame(frame)
+        self.legend.pack(fill="x", pady=6)
+        area = ttk.Frame(frame)
+        area.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(area, bg="#14181f", highlightthickness=0)
+        ys, xs = ttk.Scrollbar(area, command=self.canvas.yview), ttk.Scrollbar(area, orient="horizontal", command=self.canvas.xview)
+        self.canvas.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
+        ys.pack(side="right", fill="y")
+        xs.pack(side="bottom", fill="x")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda _: self.redraw())
+        self.canvas.bind("<Motion>", self.hover)
+        self.canvas.bind("<Button-1>", self.click)
+        self.canvas.bind("<ButtonPress-3>", lambda e: self.canvas.scan_mark(e.x, e.y))
+        self.canvas.bind("<B3-Motion>", lambda e: self.canvas.scan_dragto(e.x, e.y, 1))
+        self.detail = tk.StringVar(value="Survolez un expert. Cliquez pour écrire le classement de sa couche dans le journal. Bouton droit pour déplacer.")
+        ttk.Label(frame, textvariable=self.detail, padding=(0, 6, 0, 0)).pack(fill="x")
+
+    def build_activities(self, frame):
+        ttk.Label(frame, text="Chaque activité cochée est jouée sur un serveur lancé pour l'occasion. Le poids sert ensuite au calcul du placement.").pack(anchor="w")
+        self.rows = ttk.Frame(frame)
+        self.rows.pack(fill="x", pady=8)
+        self.activities: list[dict] = []
+        for path in sorted(session.ACTIVITIES.glob("*.json")):
+            self.add_activity(path.stem)
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Ajouter un fichier de prompts...", command=self.import_prompts).pack(side="left")
+        ttk.Label(bar, text="Tokens par prompt").pack(side="left", padx=(16, 4))
+        self.tokens = tk.IntVar(value=384)
+        ttk.Spinbox(bar, from_=32, to=4096, increment=32, textvariable=self.tokens, width=7).pack(side="left")
+        ttk.Button(bar, text="Enregistrer les activités cochées", command=self.profile).pack(side="left", padx=16)
+        ttk.Button(bar, text="Afficher le mélange dans la grille", command=self.show_mix).pack(side="left")
+
+    def add_activity(self, source: str):
+        data = session.read_prompts(source)
+        key = Path(source).stem
+        row = {"source": source, "key": key, "on": tk.BooleanVar(value=True), "weight": tk.DoubleVar(value=1.0), "state": tk.StringVar()}
+        r = len(self.activities)
+        ttk.Checkbutton(self.rows, text=data["name"], variable=row["on"]).grid(row=r, column=0, sticky="w")
+        ttk.Label(self.rows, text="poids").grid(row=r, column=1, padx=(20, 4))
+        ttk.Spinbox(self.rows, from_=0, to=100, increment=0.5, textvariable=row["weight"], width=6).grid(row=r, column=2)
+        ttk.Label(self.rows, text=f"{len(data['train'])} prompts, {len(data['validation'])} gardés pour la vérification").grid(row=r, column=3, padx=20, sticky="w")
+        ttk.Label(self.rows, textvariable=row["state"]).grid(row=r, column=4, sticky="w")
+        self.activities.append(row)
+
+    def build_placement(self, frame):
+        ttk.Label(frame, text="Budget de mémoire pour les experts, du périphérique le plus rapide au plus lent. Le dernier reçoit tout ce qui reste.\n"
+                              "Le contexte et le cache KV de la configuration ne changent pas : le budget doit leur laisser la place.", justify="left").pack(anchor="w")
+        self.targets_frame = ttk.Frame(frame)
+        self.targets_frame.pack(fill="x", pady=8)
+        self.targets: list[dict] = []
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x")
+        for text, command in (("Calculer le placement", self.compute), ("Ouvrir un plan...", self.open_plan), ("Créer le BAT ou le script...", self.export_launcher)):
+            ttk.Button(bar, text=text, command=command).pack(side="left", padx=(0, 8))
+        self.report = tk.Text(frame, height=18, wrap="word")
+        self.report.pack(fill="both", expand=True, pady=8)
+
+    def build_bench(self, frame):
+        ttk.Label(frame, text="Vitesse sans profilage, sur les prompts de vérification des activités cochées. Les configurations sont alternées pour limiter l'effet des autres programmes.").pack(anchor="w")
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x", pady=8)
+        ttk.Label(bar, text="Répétitions").pack(side="left", padx=(0, 4))
+        self.repeat = tk.IntVar(value=2)
+        ttk.Spinbox(bar, from_=1, to=10, textvariable=self.repeat, width=4).pack(side="left")
+        ttk.Button(bar, text="Comparer la configuration ouverte et le plan", command=self.compare).pack(side="left", padx=12)
+        ttk.Button(bar, text="Copier les résultats", command=self.copy_results).pack(side="left")
+        columns = {"date": "Date", "name": "Configuration", "rate": "Tokens/s", "pass": "ms par passe", "median": "Médiane t/s"}
+        self.table = ttk.Treeview(frame, columns=list(columns), show="headings", height=16)
+        for key, title in columns.items():
+            self.table.heading(key, text=title)
+            self.table.column(key, width=420 if key == "name" else 130, anchor="w" if key in ("name", "date") else "e")
+        self.table.pack(fill="both", expand=True)
+        self.history = self.folder / "mesures.jsonl"
+        if self.history.exists():
+            for line in self.history.read_text(encoding="utf-8").splitlines()[-200:]:
+                self.add_result(json.loads(line))
+
+    def build_log(self, frame):
+        self.log_text = tk.Text(frame, wrap="word")
+        bar = ttk.Scrollbar(frame, command=self.log_text.yview)
+        self.log_text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.log_text.pack(fill="both", expand=True)
+
+    # background work
+
+    def log(self, text: str):
+        """From any thread."""
+        self.events.put(("log", text))
+
+    def run(self, name: str, work, done=None):
+        if self.worker and self.worker.is_alive():
+            messagebox.showinfo("Tâche en cours", "Attendez la fin de la tâche en cours ou annulez-la.")
+            return
+        self.cancel.clear()
+
+        def body():
+            try:
+                self.events.put(("done", name, done, work()))
+            except Cancelled:
+                self.events.put(("failed", name, "annulé"))
+            except Exception as e:
+                known = isinstance(e, (ValueError, OSError, RuntimeError))
+                self.events.put(("failed", name, str(e) if known else traceback.format_exc()))
+        self.status.set(name + "...")
+        self.stop_button["state"] = "normal"
+        self.worker = threading.Thread(target=body, daemon=True)
+        self.worker.start()
+
+    def progress(self, text: str):
+        self.log(text)
+        self.events.put(("status", text))
+        if self.cancel.is_set():
+            raise Cancelled
+
+    def stop_task(self):
+        self.cancel.set()
+        self.status.set("Annulation après la requête en cours...")
+
+    def tick(self):
+        while True:
+            try:
+                e = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if e[0] == "log":
+                self.log_text.insert("end", f"{datetime.now():%H:%M:%S}  {e[1]}\n")
+                self.log_text.see("end")
+            elif e[0] == "status":
+                self.status.set(e[1])
+            elif e[0] == "call":
+                e[1]()
+            elif e[0] == "result":
+                self.add_result(e[1])
+            else:
+                self.stop_button["state"] = "disabled"
+                if e[0] == "failed":
+                    self.status.set(f"{e[1]} : échec")
+                    self.log(f"{e[1]} : {e[2]}")
+                    if e[2] != "annulé":
+                        messagebox.showerror(e[1], e[2][-1500:])
+                else:
+                    self.status.set(f"{e[1]} : terminé")
+                    if e[2]:
+                        e[2](e[3])
+        self.read_live()
+        if self.dirty:
+            self.draw()
+        self.root.after(100, self.tick)
+
+    # configuration
+
+    def open_config(self):
+        path = filedialog.askopenfilename(filetypes=[("Lancement ou configuration", "*.bat *.cmd *.json"), ("Tous", "*")])
+        if path:
+            self.load_config(path)
+
+    def load_config(self, path):
+        def work():
+            config = Config.load(path)
+            model = read_model(config.get("-m"))
+            try:
+                devices = hardware.detect(config.server, config.get("--rpc"))
+            except RuntimeError as e:
+                self.log(str(e))
+                devices = []
+            return config, model, devices
+        self.run("Lecture de la configuration", work, self.set_config)
+
+    def set_config(self, result):
+        self.config, self.model, devices = result
+        m, c = self.model, self.config
+        self.info.set(f"{m.name} | {m.arch}, {m.n_layer} couches dont {m.n_auxiliary} auxiliaire, {m.n_expert} experts, {m.n_expert_used} actifs, {m.size / 2**30:.1f} Gio\n"
+                      f"Contexte {c.get('--ctx-size') or 'par défaut'} | RPC : {c.get('--rpc') or 'non'} | MTP : {c.get('--spec-type') or 'non'} | "
+                      + " | ".join(f"{d.id} {d.name} {d.free_mib} / {d.total_mib} Mio libres {d.link}" for d in devices))
+        for p in c.problems():
+            self.log("attention : " + p)
+        reason = m.unsupported_reason()
+        if reason:
+            messagebox.showwarning("Modèle non pris en charge", reason)
+        self.counts = np.zeros((len(m.main_layers), m.n_expert), np.uint64)
+        self.glow = np.zeros(self.counts.shape, np.float32)
+        self.activity = self.plan = None
+        for w in self.targets_frame.winfo_children():
+            w.destroy()
+        self.targets = []
+        for i, title in enumerate(("Utiliser", "Périphérique", "Budget (Mio)", "Coût fixe (ms)", "Coût par expert (ms)")):
+            ttk.Label(self.targets_frame, text=title).grid(row=0, column=i, padx=8, sticky="w")
+        used = c.get("--device").split(",")
+        for r, d in enumerate(devices, 1):
+            fixed, each = DEFAULT_COSTS[d.kind]
+            row = {"id": d.id, "on": tk.BooleanVar(value=d.id in used or d.id == "CPU"), "mib": tk.DoubleVar(value=self.default_budget(d)), "fixed": tk.DoubleVar(value=fixed), "each": tk.DoubleVar(value=each)}
+            ttk.Checkbutton(self.targets_frame, variable=row["on"]).grid(row=r, column=0)
+            ttk.Label(self.targets_frame, text=f"{d.id}  {d.name}").grid(row=r, column=1, sticky="w", padx=8)
+            for i, key in enumerate(("mib", "fixed", "each"), 2):
+                ttk.Entry(self.targets_frame, textvariable=row[key], width=12).grid(row=r, column=i, padx=8)
+            self.targets.append(row)
+        self.start.set_model(m, devices)
+        self.refresh_activities()
+        self.set_legend([])
+        self.redraw()
+
+    def default_budget(self, d) -> float:
+        """Keep the memory that the current tiers use, which is known to work with this context."""
+        split = [int(x) for x in self.config.env.get("LLAMA_EXPERT_TIER_SPLIT", "").split(",") if x.strip().isdigit()]
+        order = [x for x in ("CUDA0", "CUDA1", self.config.env.get("LLAMA_EXPERT_TIER2_RPC") or "CPU")]
+        if len(split) == 3 and d.id in order:
+            return round(split[order.index(d.id)] * sum(layer.expert_bytes for layer in self.model.main_layers) / 2**20 + 1)
+        return round(d.free_mib * 0.5)
+
+    def refresh_activities(self):
+        for row in self.activities:
+            path = self.folder / f"{row['key']}.npz"
+            row["state"].set("")
+            if path.exists() and self.model:
+                try:
+                    a = Activity.load(path)
+                    row["state"].set(f"enregistrée, {a.meta['passes']} passes" if a.model["fingerprint"] == self.model.fingerprint else "enregistrée pour un autre modèle")
+                except ActivityError as e:
+                    row["state"].set(str(e))
+
+    # actions
+
+    def ready(self) -> bool:
+        if self.config and self.model and not self.model.unsupported_reason():
+            return True
+        messagebox.showinfo("Configuration", "Ouvrez d'abord une configuration avec un modèle pris en charge.")
+        return False
+
+    def import_prompts(self):
+        path = filedialog.askopenfilename(filetypes=[("Prompts", "*.json *.txt *.md")])
+        if path:
+            try:
+                self.add_activity(path)
+            except (ValueError, OSError, KeyError, session.SessionError) as e:
+                messagebox.showerror("Prompts", str(e))
+
+    def selected(self) -> list[dict]:
+        return [r for r in self.activities if r["on"].get()]
+
+    def profile(self):
+        rows = self.selected()
+        if not self.ready() or not rows:
+            return
+        config, model, tokens = self.config.copy(), self.model.to_dict(), self.tokens.get()
+
+        def work():
+            for part, suffix in (("train", ""), ("validation", "-validation")):
+                profiles = session.collect(config, model, [(r["source"], 1.0) for r in rows], self.folder / "serveur.log", tokens, part, self.progress)
+                for row, a in zip(rows, profiles.values()):
+                    a.save(self.folder / f"{row['key']}{suffix}.npz")
+        self.run("Enregistrement des activités", work, lambda _: self.refresh_activities())
+
+    def load_mix(self, suffix="") -> Activity:
+        parts = [(Activity.load(self.folder / f"{r['key']}{suffix}.npz"), r["weight"].get()) for r in self.selected() if (self.folder / f"{r['key']}{suffix}.npz").exists()]
+        parts = [(a, w) for a, w in parts if a.model["fingerprint"] == self.model.fingerprint and w > 0]
+        if not parts:
+            raise ActivityError("aucune activité enregistrée pour ce modèle parmi celles qui sont cochées")
+        return merge(parts)
+
+    def show_mix(self):
+        if self.ready():
+            try:
+                self.activity = self.load_mix()
+            except ActivityError as e:
+                messagebox.showinfo("Activités", str(e))
+                return
+            self.counts = self.activity.counts[DECODE].copy()
+            self.mode.set("Fréquence")
+            self.tabs.select(1)
+            self.redraw()
+
+    def compute(self):
+        if not self.ready():
+            return
+        try:
+            targets = [Target(t["id"], t["mib"].get(), t["fixed"].get(), t["each"].get()) for t in self.targets if t["on"].get()]
+            activity = self.load_mix()
+        except (tk.TclError, ActivityError) as e:
+            messagebox.showerror("Placement", str(e))
+            return
+        try:
+            check = self.load_mix("-validation")
+        except ActivityError:
+            check = None
+        size = np.array([layer.expert_bytes for layer in self.model.main_layers], float)
+
+        def work():
+            plan = build_plan(activity, size, targets)
+            path = self.folder / f"plan-{datetime.now():%Y%m%d-%H%M%S}.json"
+            plan.save(path)
+            return plan, path, evaluate(plan.device, (check or activity).usage(), targets), device_mib(plan.device, size, len(targets)), check is not None
+        self.run("Calcul du placement", work, self.show_plan)
+
+    def show_plan(self, result):
+        plan, path, r, mib, checked = result
+        self.set_plan(plan)
+        lines = [f"Plan : {path}", "Estimation sur les prompts de vérification, jamais vus par le calcul :" if checked else "Estimation sur les données du calcul (optimiste) :"]
+        lines += [f"  {d} : {m:.0f} Mio d'experts, utilisé dans {r['layers_used_per_pass'][d]:.1f} couches par passe, {100 * r['share_of_activations'][d]:.1f} % des activations" for d, m in zip(plan.devices, mib)]
+        self.report.insert("1.0", "\n".join(lines + ["Le gain réel se mesure dans l'onglet Mesures.", "", ""]))
+
+    def set_plan(self, plan: Plan):
+        self.plan = plan
+        self.set_legend(plan.devices)
+        self.mode.set("Périphérique")
+        self.redraw()
+
+    def open_plan(self):
+        path = filedialog.askopenfilename(initialdir=self.folder, filetypes=[("Plan", "*.json")])
+        if path and self.ready():
+            try:
+                plan = Plan.load(path)
+            except ValueError as e:
+                messagebox.showerror("Plan", str(e))
+                return
+            if plan.model["fingerprint"] != self.model.fingerprint:
+                messagebox.showerror("Plan", "Ce plan a été calculé pour un autre modèle.")
+                return
+            self.set_plan(plan)
+
+    def planned_config(self) -> Config:
+        path = (self.folder / "actuel.placement").resolve()
+        self.plan.export_engine(path)
+        config = self.config.copy()
+        config.use_placement(str(path), self.plan.devices)
+        return config
+
+    def export_launcher(self):
+        if not self.plan:
+            messagebox.showinfo("Placement", "Calculez ou ouvrez d'abord un plan.")
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".bat", filetypes=[("Windows", "*.bat"), ("Linux", "*.sh")])
+        if not path:
+            return
+        config = self.config.copy()
+        placement = Path(path).with_suffix(".placement").resolve()
+        self.plan.export_engine(placement)
+        config.use_placement(str(placement), self.plan.devices)
+        text = config.to_shell() if path.endswith(".sh") else config.to_bat()
+        Path(path).write_text(text, encoding="utf-8", newline="")
+        self.report.insert("1.0", f"{path}\n\n{text}\n\n")
+
+    def compare(self):
+        if not self.ready():
+            return
+        if not self.plan:
+            messagebox.showinfo("Mesures", "Calculez ou ouvrez d'abord un plan.")
+            return
+        prompts = [p for r in self.selected() for p in session.read_prompts(r["source"])["validation"]]
+        pairs = [("configuration ouverte", self.config.copy()), ("plan", self.planned_config())]
+        repeat = self.repeat.get()
+
+        def work():
+            for i in range(repeat):
+                for name, config in pairs:
+                    self.log(f"mesure {i + 1}/{repeat} : {name}")
+                    r = session.bench(config, prompts, self.folder / "serveur.log", repeat=1, progress=self.progress)
+                    r.pop("runs")
+                    r.update(date=f"{datetime.now():%Y-%m-%d %H:%M}", name=f"{name} ({self.model.name})")
+                    with open(self.history, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                    self.events.put(("result", r))
+        self.run("Mesures", work)
+
+    def add_result(self, r: dict):
+        self.table.insert("", 0, values=(r["date"], r["name"], f"{r['tokens_per_second']:.2f}", f"{r['ms_per_pass']:.2f}", f"{r['median']:.2f}"))
+
+    def copy_results(self):
+        lines = ["\t".join(map(str, self.table.item(i, "values"))) for i in self.table.selection() or self.table.get_children()]
+        self.root.clipboard_clear()
+        self.root.clipboard_append("\n".join(lines))
+        self.status.set(f"{len(lines)} ligne(s) copiée(s)")
+
+    # live view
+
+    def toggle_live(self):
+        if self.live:
+            self.stop_live()
+        elif self.ready() and not (self.worker and self.worker.is_alive()):
+            config = self.planned_config() if self.plan else self.config.copy()
+            config.set("--host", "127.0.0.1")
+            trace = self.folder / "direct.bin"
+            trace.unlink(missing_ok=True)
+            config.env["LLAMA_EXPERT_TRACE"] = str(trace)
+            log = open(self.folder / "serveur.log", "wb")
+            self.live = [start(config, log), log, trace, 0]
+            self.counts[:] = 0
+            self.live_button["text"] = "Arrêter le serveur"
+            self.status.set(f"Serveur en cours de chargement, http://127.0.0.1:{config.get('--port', '8080')}")
+
+    def stop_live(self):
+        process, log, trace, _ = self.live
+        self.live = None
+        process.kill()
+        process.wait()
+        log.close()
+        trace.unlink(missing_ok=True)
+        self.live_button["text"] = "Démarrer le serveur et observer"
+        self.status.set("Serveur arrêté")
+
+    def read_live(self):
+        if self.glow is not None and self.glow.any():
+            self.glow *= 0.8
+            self.glow[self.glow < 0.03] = 0
+            self.dirty = True
+        if not self.live:
+            return
+        process, _, trace, pos = self.live
+        if process.poll() is not None:
+            code = process.returncode
+            self.stop_live()
+            messagebox.showerror("Serveur", f"Le serveur s'est arrêté (code {code}). Voir {self.folder / 'serveur.log'}")
+            return
+        if not trace.exists():
+            return
+        try:
+            with open(trace, "rb") as f:
+                if pos == 0:
+                    head = f.read(TRACE_HEADER)
+                    if len(head) < TRACE_HEADER:
+                        return
+                    trace_header(head, self.model.to_dict())
+                    pos = TRACE_HEADER
+                f.seek(pos)
+                data = f.read(4 << 20)
+            end, n = 0, len(self.counts)
+            for end, _, _, _, table in trace_records(data, 0, self.model.n_layer, self.model.n_expert):
+                self.counts += table[:n]
+                self.glow[table[:n] > 0] = 1
+        except ActivityError as e:
+            self.log(str(e))
+            self.stop_live()
+            return
+        if end:
+            self.dirty = True
+            self.status.set(f"{int(self.counts.sum()):,} activations observées".replace(",", " "))
+        self.live[3] = pos + end
+
+    # grid
+
+    def set_legend(self, devices):
+        for w in self.legend.winfo_children():
+            w.destroy()
+        for i, d in enumerate(devices):
+            color = "#%02x%02x%02x" % tuple(int(x * 0.75) for x in PALETTE[i % len(PALETTE)])
+            tk.Label(self.legend, text=f" {d} : {int((self.plan.device == i).sum())} experts ", bg=color, fg="white").pack(side="left", padx=(0, 6))
+        self.only_box["values"] = ["Tous", *devices]
+        self.only.set("Tous")
+
+    def redraw(self):
+        self.dirty = True
+
+    def cell(self) -> tuple[int, int]:
+        n_layer, n_expert = self.counts.shape
+        w = max(1, (self.canvas.winfo_width() - 40) // n_expert) + round(self.zoom.get())
+        h = max(4, (self.canvas.winfo_height() - 10) // n_layer) + round(self.zoom.get())
+        return w, h
+
+    def view_order(self):
+        return rank_order(self.counts) if self.order.get() == "Rang" else None
+
+    def draw(self):
+        self.dirty = False
+        self.canvas.delete("all")
+        if self.counts is None:
+            return
+        w, h = self.cell()
+        only = self.plan.devices.index(self.only.get()) if self.plan and self.only.get() in self.plan.devices else None
+        rgb = grid(self.counts.shape, self.plan.device if self.plan else None, self.counts, self.glow, "heat" if self.mode.get() == "Fréquence" else "device", only, self.view_order())
+        self.photo = tk.PhotoImage(data=to_ppm(rgb, w, h), format="PPM")
+        self.canvas.create_image(34, 4, image=self.photo, anchor="nw")
+        for il, layer in enumerate(self.model.main_layers):
+            if h >= 11 or il % 5 == 0:
+                self.canvas.create_text(28, 4 + (il + 0.5) * h, text=str(layer.index), fill="#9aa4b2", anchor="e", font=("Segoe UI", 8))
+        self.canvas.configure(scrollregion=(0, 0, 40 + rgb.shape[1] * w, 10 + rgb.shape[0] * h))
+
+    def locate(self, event):
+        if self.counts is None:
+            return None
+        w, h = self.cell()
+        il, col = int((self.canvas.canvasy(event.y) - 4) // h), int((self.canvas.canvasx(event.x) - 34) // w)
+        if not (0 <= il < self.counts.shape[0] and 0 <= col < self.counts.shape[1]):
+            return None
+        order = self.view_order()
+        return il, int(order[il, col]) if order is not None else col
+
+    def describe(self, il: int, expert: int) -> str:
+        c = self.counts[il]
+        rank = int((c > c[expert]).sum()) + 1
+        where = f", sur {self.plan.devices[self.plan.device[il, expert]]}" if self.plan else ""
+        return f"Couche {self.model.main_layers[il].index}, expert {expert}{where} : {int(c[expert])} activations, rang {rank}, {100 * c[expert] / max(1, c.sum()):.2f} % de la couche"
+
+    def hover(self, event):
+        at = self.locate(event)
+        if at:
+            self.detail.set(self.describe(*at))
+
+    def click(self, event):
+        at = self.locate(event)
+        if at:
+            order = rank_order(self.counts[at[0]:at[0] + 1])[0]
+            self.log(self.describe(*at) + "\n          classement : " + " ".join(f"{e}:{int(self.counts[at[0], e])}" for e in order))
+            self.detail.set(self.describe(*at) + "  (classement écrit dans le journal)")
+
+    def find(self):
+        try:
+            layer, expert = (int(x) for x in self.search.get().split(":"))
+            il = [x.index for x in self.model.main_layers].index(layer)
+            if not 0 <= expert < self.model.n_expert:
+                raise ValueError
+        except (ValueError, AttributeError):
+            self.detail.set("Format attendu : couche:expert, par exemple 12:200")
+            return
+        self.glow[il, expert] = 30  # stays visible for a few seconds
+        self.detail.set(self.describe(il, expert))
+
+    def close(self):
+        if self.live:
+            self.stop_live()
+        if self.worker and self.worker.is_alive():
+            self.cancel.set()
+            self.status.set("Arrêt du serveur en cours...")
+            self.root.after(300, self.close)
+            return
+        self.root.destroy()
+
+
+def main(config: str | None = None, folder: str | None = None):
+    root = tk.Tk()
+    app = App(root, Path(folder) if folder else Path.home() / "ExpertProfiler")
+    if config:
+        root.after(200, app.load_config, config)
+    root.mainloop()

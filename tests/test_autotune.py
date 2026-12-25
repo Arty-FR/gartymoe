@@ -1,0 +1,121 @@
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from expert_profiler import autotune, session
+from expert_profiler.autotune import Candidate, Goals, Result, Tuner, choose, pareto
+from expert_profiler.config import Config
+from expert_profiler.gguf import read_model
+from expert_profiler.hardware import Device
+from expert_profiler.memory import Usage
+from tests.test_core import activity, moe_tensors, write_gguf
+
+
+class FakeTuner(Tuner):
+    """A machine with a known speed: the best settings are draft 2, 4 threads, and the context costs experts."""
+    real_limit = 10_000  # MiB of experts that really fit on the GPU
+
+    def dense(self, c):
+        return {"CUDA0": Usage(100, c.context // 1024, c.ubatch)}
+
+    def run(self, k, r, log):
+        c = r.candidate
+        if r.experts_mib["CUDA0"] > self.real_limit:
+            log.write_text("allocating on device 0: cudaMalloc failed: out of memory", encoding="utf-8")
+            raise session.SessionError("arret")
+        r.speed = 60 - 5 * abs(c.draft - 2) - abs(c.threads - 4) - 0.02 * r.experts_mib.get("CPU", 0) - 0.1 * r.experts_mib.get("RPC0", 0)
+
+
+class Autotune(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        path = self.dir / "m.gguf"
+        # 2 main layers and 1 MTP layer, 16 experts of 6 MiB each
+        tensors = [(n, (1024, 2048, 16), t) for n, _, t in moe_tensors(range(3), 16)]
+        write_gguf(path, "qwen4exp", tensors, {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2, "context_length": 1048576})
+        self.model = read_model(path)
+        self.activity = activity()
+
+    def tuner(self, free=1000, ram=20000, rpc=True, cls=FakeTuner, **goals):
+        devices = [Device("CUDA0", "gpu", "gpu", 2000, free), Device("RPC0", "rpc", "rpc", 6000, 5500), Device("CPU", "cpu", "cpu", 32000, ram)]
+        base = Config("server", ["-m", str(self.model.path), "--device", "CUDA0,RPC0", "--rpc", "h:1", "-ub", "512"])
+        return cls(base, self.model, devices, self.activity, Goals(use_rpc=rpc, vram_margin_mib=0, ram_reserve_mib=0, **goals), self.dir / "out", progress=lambda _: None)
+
+    def test_front_and_choice(self):
+        rs = [Result(Candidate(c), "ok", s) for c, s in ((100, 50), (200, 48), (400, 30), (300, 20), (100, 40))] + [Result(Candidate(999), "crash", 99)]
+        self.assertEqual([(r.candidate.context, r.speed) for r in pareto(rs)], [(100, 50), (200, 48), (400, 30)])
+        self.assertEqual(choose(rs, Goals(balance=0)).speed, 50)
+        self.assertEqual(choose(rs, Goals(balance=1)).candidate.context, 400)
+        self.assertEqual(choose(rs, Goals(balance=1, min_speed=45)).candidate.context, 200)
+        self.assertEqual(choose(rs, Goals(balance=0, min_context=150)).candidate.context, 200)
+        self.assertIsNone(choose(rs, Goals(min_speed=60)))
+
+    def test_cursor(self):
+        rs = [Result(Candidate(c), "ok", s) for c, s in ((262144, 69.2), (655360, 65.1), (786432, 58.2), (1048576, 46.6))]  # measured
+        self.assertEqual([choose(rs, Goals(balance=b)).candidate.context for b in (0, 0.5, 1)], [262144, 655360, 1048576])
+
+    def test_noise_is_not_a_gain(self):
+        class Noisy(FakeTuner):
+            def run(self, k, r, log):
+                r.speed = 60 + (1 if r.candidate.draft == 3 else 0)
+        t = self.tuner(cls=Noisy, level="approfondi")
+        self.assertEqual({r.candidate.draft for r in t.search() if r.candidate.threads != 4}, {2})
+
+    def test_quick_search_explores_contexts(self):
+        rs = self.tuner(level="rapide").search()
+        self.assertEqual(len({r.candidate.context for r in rs}), len(rs))
+
+    def test_memory_plan(self):
+        t = self.tuner()
+        _, plan, stats = t.prepare(Candidate(262144))
+        self.assertNotIn("RPC0", plan.devices)  # the system memory is enough
+        self.assertLessEqual(stats["experts_mib"]["CUDA0"], 1000 - 100 - 256 - 32)
+        small = t.prepare(Candidate(786432))[2]
+        self.assertLess(small["experts_mib"]["CUDA0"], stats["experts_mib"]["CUDA0"])
+        with self.assertRaises(autotune.PlacementError):
+            t.targets(Candidate(1048576))
+        self.assertNotIn(1048576, t.contexts())
+
+    def test_remote_only_without_ram(self):
+        k, plan, stats = self.tuner(free=400, ram=50).prepare(Candidate(262144))
+        self.assertIn("RPC0", plan.devices)
+        self.assertLess(k.args.index("--rpc"), k.args.index("--device"))
+        self.assertEqual(sum(stats["experts_mib"].values()), round(self.tuner().total_mib))
+        with self.assertRaises(autotune.PlacementError):
+            self.tuner(free=400, ram=50, rpc=False).prepare(Candidate(262144))
+
+    def test_search(self):
+        for level in autotune.LEVELS:
+            t = self.tuner(level=level, balance=0.0)
+            rs = t.search()
+            self.assertLessEqual(t.measured, autotune.LEVELS[level][0])
+            best = choose(rs, t.goals)
+            self.assertEqual((best.candidate.draft, best.candidate.threads), (2, 4))
+            self.assertGreaterEqual(len({r.candidate.context for r in rs}), 2)
+            again = self.tuner(level=level, balance=0.0)
+            again.search()
+            self.assertEqual(again.measured, 0)  # known results are used again
+
+    def test_allocation_failure(self):
+        class Tight(FakeTuner):
+            real_limit = 150
+        t = self.tuner(cls=Tight)
+        r = t.measure(Candidate(262144))
+        self.assertTrue(r.ok or r.status == "memory")
+        self.assertGreater(t.shrink["CUDA0"], 0)
+
+    def test_limits(self):
+        t = self.tuner(vram_limit_mib={"CUDA0": 450})
+        self.assertLessEqual(t.targets(Candidate(262144))[0].budget_mib, 450 - 388)
+        with self.assertRaises(autotune.AutotuneError):
+            self.tuner(balance=2)
+        with self.assertRaises(autotune.AutotuneError):
+            self.tuner(min_context=1048576).search()
+
+
+
+if __name__ == "__main__":
+    unittest.main()

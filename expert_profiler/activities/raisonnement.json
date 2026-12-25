@@ -1,0 +1,20 @@
+{
+ "format": "moe-prompts",
+ "version": 1,
+ "name": "Raisonnement et mathématiques",
+ "n_predict": 384,
+ "train": [
+  "Démontre que la somme des n premiers cubes vaut le carré de la somme des n premiers entiers, puis donne une preuve géométrique.",
+  "Three machines produce 20%, 30% and 50% of the parts with defect rates 5%, 4% and 2%. A part is defective: compute the probability for each machine, step by step.",
+  "Un train part à 8 h 12 à 90 km/h, un autre à 8 h 40 à 130 km/h sur la même voie de 260 km. Où et quand le second rattrape-t-il le premier ?",
+  "Find all integer solutions of x^2 - 7y^2 = 2 with 0 < x < 200 and explain the method.",
+  "Cinq personnes ont cinq métiers et cinq villes différentes. Construis une énigme logique à solution unique, puis résous-la.",
+  "Compute the eigenvalues and eigenvectors of [[4,1,0],[1,3,1],[0,1,2]] by hand and check the result.",
+  "Estime le nombre d'opérations et la mémoire d'une transformée de Fourier 2D de 8192 x 8192 en simple précision, avec les hypothèses.",
+  "Un projet a 9 tâches avec des dépendances. Invente les durées, trouve le chemin critique et les marges."
+ ],
+ "validation": [
+  "Prove that there are infinitely many primes congruent to 3 modulo 4, then explain why the same proof fails for 1 modulo 4.",
+  "Une file d'attente reçoit 12 clients par heure et en sert 15 : calcule le temps d'attente moyen et la probabilité de trouver la file vide, étape par étape."
+ ]
+}
