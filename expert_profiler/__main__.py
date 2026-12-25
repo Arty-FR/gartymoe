@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, autotune, hardware, session
+from . import __version__, autotune, hardware, history, learn, session
 from .activity import DECODE, PREFILL, Activity, merge, read_legacy_csv
 from .config import Config
 from .gguf import GGUFError, list_models, read_model
@@ -196,6 +196,18 @@ def cmd_auto(args):
     print(autotune.write_launcher(best, Path(args.output) / f"serveur-choisi{autotune.LAUNCHER}"))
 
 
+def cmd_learn(args):
+    config = Config.load(args.config)
+    model = read_model(config.get("-m"))
+    folder = learn.folder_of(args.output, model.to_dict())
+    found = sorted({s.key: s for p in args.history for s in history.read_history(p)}.values(), key=lambda s: s.started)
+    picked, total = history.select(found, folder, args.budget)
+    print(f"{len(found)} session(s), {len(picked)} a relire, environ {total} tokens")
+    if picked and not args.dry_run:
+        n = history.replay(config, model.to_dict(), picked, folder, progress=lambda text: print(text, flush=True))
+        print(f"{n} profil(s) dans {folder}")
+
+
 def limit(text: str) -> tuple[str, int]:
     name, _, value = text.partition("=")
     if not value.isdigit():
@@ -229,6 +241,12 @@ def main() -> int:
     p.add_argument("activity", nargs="+", type=weighted, help="activite integree (" + ", ".join(sorted(x.stem for x in session.ACTIVITIES.glob("*.json"))) + ") ou fichier de prompts")
     p.add_argument("--tokens", type=int)
     p.add_argument("--part", choices=["train", "validation"], default="train")
+    p.add_argument("-o", "--output", required=True, help="dossier")
+    p = command("learn", cmd_learn, "Apprendre d'historiques d'agents IA (export Hermes, messages OpenAI, ShareGPT), sans executer d'outil ni garder de texte")
+    p.add_argument("config", help="BAT ou configuration JSON, sans GPU distant")
+    p.add_argument("history", nargs="+", help="fichiers JSON ou JSONL")
+    p.add_argument("--budget", type=int, default=300000, help="tokens a relire au maximum")
+    p.add_argument("--dry-run", action="store_true", help="compter seulement")
     p.add_argument("-o", "--output", required=True, help="dossier")
     p = command("import-trace", cmd_import, "Convertir une trace CSV de l'ancien profileur")
     p.add_argument("model")

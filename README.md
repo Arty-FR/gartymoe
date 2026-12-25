@@ -2,7 +2,7 @@
 
 Place les experts d'un modèle MoE sur plusieurs GPU, la mémoire système ou un GPU distant, selon l'usage réel qu'en font vos activités. Le routeur, la quantification et le contexte du modèle ne changent pas.
 
-État : en développement. Il faut le moteur llama.cpp modifié fourni avec le projet. Seule l'architecture `qwen4exp` a été validée. Les autres modèles sont lus, puis refusés avec une explication.
+État : en développement. Il faut le moteur llama.cpp modifié fourni avec le projet. Seule l'architecture `qwen4exp` a été validée avec un vrai modèle. 70 autres architectures MoE sont acceptées avec un avertissement : leurs calculs ont été vérifiés sur de petits modèles de test, leur vitesse n'a pas été mesurée.
 
 ## Installation
 
@@ -24,6 +24,15 @@ python -m expert_profiler ui lancement.bat
 4. Onglet Mesures : comparer avec la configuration d'origine.
 5. Onglet Experts : suivre les activations réelles du serveur.
 
+## Apprendre de ses sessions
+
+Désactivé par défaut. Tout reste sur la machine, et aucun texte n'est enregistré : seulement les numéros des experts utilisés.
+
+- **Sessions futures :** cocher « Apprendre de mes sessions » avant de créer le lanceur ou de lancer le serveur. Le moteur note une passe sur 16. Coût mesuré sur la machine de développement : environ 0,5 % de vitesse.
+- **Sessions passées :** « Importer des sessions... », ou la commande `learn`. Formats : `hermes sessions export fichier.jsonl` (Hermes Agent), trajectoires Hermes, messages OpenAI, ShareGPT. Le modèle relit le texte ; les appels d'outils ne sont jamais exécutés. Refusé avec un GPU distant.
+- **Contrôle :** les sessions les plus récentes servent à vérifier le placement calculé avec les autres. Sans gain net estimé, les utilisations cochées sont gardées.
+- « Effacer mes sessions » supprime tout ce qui a été appris pour ce modèle.
+
 ## Ligne de commande
 
 ```
@@ -32,6 +41,7 @@ python -m expert_profiler devices chemin/llama-server
 python -m expert_profiler profile lancement.bat applications agent -o profils
 python -m expert_profiler profile lancement.bat applications agent --part validation -o profils
 python -m expert_profiler optimize modele.gguf profils/applications.npz=70 profils/agent.npz=30 --target CUDA0=8000 --target CUDA1=6300 --target CPU=8000 -o plan.json
+python -m expert_profiler learn lancement.bat export-hermes.jsonl --dry-run -o donnees
 python -m expert_profiler launcher lancement.bat --plan plan.json --server chemin/llama-server -o nouveau.bat
 ```
 
@@ -44,7 +54,8 @@ Fichiers : un **profil d'activité** (`.npz`) décrit l'usage des experts et peu
 | `LLAMA_EXPERT_PLACEMENT` | fichier `.placement` |
 | `LLAMA_EXPERT_PARALLEL` | calcul simultané des groupes d'experts (activé par défaut avec un placement) |
 | `LLAMA_EXPERT_PARTIAL_SUM` | chaque périphérique envoie une somme au lieu d'une sortie par expert (désactivé par défaut) |
-| `LLAMA_EXPERT_TRACE` | trace binaire des experts choisis |
+| `LLAMA_EXPERT_TRACE` | trace binaire des experts choisis : un fichier, ou un dossier qui reçoit un fichier par lancement |
+| `LLAMA_EXPERT_TRACE_EVERY` | une passe enregistrée sur n (1 par défaut) |
 | `LLAMA_EXPERT_STATS` | temps et attentes par passe, en CSV |
 
 ## Limites connues

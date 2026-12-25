@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import autotune, hardware, learn, session
+from . import autotune, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model
@@ -222,6 +222,8 @@ class StartTab:
         ttk.Checkbutton(bar, text="Apprendre de mes sessions", variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
         self.forget_button = ttk.Button(bar, text="Effacer mes sessions", command=self.forget, state="disabled")
         self.forget_button.pack(side="left")
+        self.import_button = ttk.Button(bar, text="Importer des sessions...", command=self.import_history, state="disabled")
+        self.import_button.pack(side="left", padx=8)
         ttk.Label(right, text="L'apprentissage garde sur ce PC les numéros des experts utilisés, jamais le texte de vos conversations.", foreground=MUTED).pack(anchor="w", pady=(0, 8))
         columns = {"context": "Contexte", "speed": "Tokens/s", "prompt": "Lecture t/s", "experts": "Réglages", "status": "Résultat"}
         self.table = ttk.Treeview(right, columns=list(columns), show="headings", height=8)
@@ -278,8 +280,39 @@ class StartTab:
         n = len(list(folder.glob("*.npz")))
         self.mine_text.set(f"Mes sessions réelles ({n or 'aucune'})")
         self.mine_box["state"] = self.forget_button["state"] = "normal" if n else "disabled"
+        self.import_button["state"] = "normal"
         if not n:
             self.mine.set(False)
+
+    def import_history(self):
+        """Hermes exports and others. The files are chosen by the user, their text is never written."""
+        paths = filedialog.askopenfilenames(title="Historiques de sessions (export Hermes, messages OpenAI, ShareGPT)", filetypes=[("JSON", "*.jsonl *.json"), ("Tous", "*")])
+        if not paths or not self.app.ready():
+            return
+        try:
+            found = {s.key: s for p in paths for s in history.read_history(p)}
+        except (history.HistoryError, OSError) as e:
+            messagebox.showerror("Historique", str(e))
+            return
+        folder, model, app = self.sessions_folder(), self.app.model, self.app
+        picked, total = history.select(sorted(found.values(), key=lambda s: s.started), folder)
+        if not picked:
+            messagebox.showinfo("Historique", "Ces sessions ont déjà été apprises.")
+            return
+        if not messagebox.askyesno("Historique", f"{len(found)} session(s) lue(s), {len(picked)} à relire par le modèle : environ {total:_} tokens et {max(1, round(total / 350 / 60))} minute(s).\n\n"
+                                   "Tout reste sur ce PC. Aucun outil n'est exécuté, et seuls les numéros des experts utilisés sont gardés. Continuer ?".replace("_", " ")):
+            return
+        devices = [d for d in self.devices if d.kind != "rpc"]  # the sessions do not leave this machine
+        config = autotune.base_config(app.config.server, model, devices)
+
+        def work():
+            tuner = Tuner(config, model, devices, autotune.neutral_activity(model), Goals(use_rpc=False), app.folder / "recherche", app.progress)
+            return history.replay(tuner.prepare(autotune.Candidate(32768))[0], model.to_dict(), picked, folder, progress=app.progress)
+
+        def done(n):
+            self.count_sessions()
+            app.log(f"{n} session(s) apprise(s)")
+        app.run("Lecture des sessions", work, done)
 
     def forget(self):
         if messagebox.askyesno("Mes sessions", "Effacer définitivement ce que l'application a appris de vos sessions avec ce modèle ?"):

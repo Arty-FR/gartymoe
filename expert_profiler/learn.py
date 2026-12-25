@@ -9,12 +9,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .activity import Activity, ActivityError, merge, read_trace
+from .activity import DECODE, Activity, ActivityError, merge, read_trace
 from .placement import Target, build_plan, evaluate
 
 EVERY = 16         # measured cost: 0.5 % of the speed, 5 % with all the passes
 MIN_PASSES = 20    # of a session worth keeping
 MAX_SESSIONS = 200
+MAX_LOSS = 0.99    # in any context
 MIN_GAIN = 1.03    # estimated on sessions that the placement never saw
 
 
@@ -80,7 +81,7 @@ def sessions(folder: Path, model: dict) -> list[Activity]:
 
 def mix(parts: list[Activity]) -> Activity:
     """A session counts as much as it was used."""
-    return merge([(a, float(a.counts.sum())) for a in parts])
+    return merge([(a, float(a.counts[DECODE].sum()) * a.meta.get("every", 1)) for a in parts])
 
 
 def split(parts: list[Activity]) -> tuple[list[Activity], list[Activity]]:
@@ -104,8 +105,9 @@ def choose(parts: list[Activity], general: Activity, size: np.ndarray, targets: 
     def candidates(own: Activity) -> dict[str, Activity]:
         return {"general": general, "sessions": own, "both": merge([(general, 1.0), (own, 1.0)])}
     ms = {name: np.array([evaluate(build_plan(a, size, t).device, usage, t)["estimated_ms"] for t in targets]) for name, a in candidates(mix(train)).items()}
-    # few sessions can be good in one context and bad in another: all of them count
-    best = min(ms, key=lambda name: float(np.log(ms[name]).mean()))
+    # measured with 5 sessions alone: +9 % in one context, -6 % in another. The context is not chosen yet, so no candidate may lose anywhere
+    safe = [name for name in ms if float((ms["general"] / ms[name]).min()) >= MAX_LOSS]
+    best = min(safe, key=lambda name: float(np.log(ms[name]).mean()))
     gains = ms["general"] / ms[best]
     if float(np.exp(np.log(gains).mean())) < MIN_GAIN:
         best, gains = "general", np.ones(len(targets))

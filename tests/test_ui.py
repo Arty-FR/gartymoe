@@ -1,3 +1,4 @@
+import json
 import struct
 import tempfile
 import time
@@ -174,6 +175,16 @@ class Window(unittest.TestCase):
             autotune.neutral_activity(app.model).save(tab.sessions_folder() / f"{i}-1.npz")
         tab.count_sessions()
         self.assertIn("(5)", tab.mine_text.get())
+        (self.dir / "h.json").write_text(json.dumps({"id": "a", "messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "r" * 900}]}), encoding="utf-8")
+
+        def replay(config, model, sessions, folder, progress):
+            self.assertFalse(config.get("--rpc"))
+            autotune.neutral_activity(app.model).save(folder / f"9-{sessions[0].key}.npz")
+            return 1
+        with mock.patch("tkinter.filedialog.askopenfilenames", return_value=[str(self.dir / "h.json")]), mock.patch("tkinter.messagebox.askyesno", return_value=True), \
+                mock.patch("expert_profiler.autotune.estimate", return_value={}), mock.patch("expert_profiler.simple.history.replay", replay):
+            tab.import_history()
+            self.wait(lambda: "(6)" in tab.mine_text.get())
         with mock.patch("tkinter.messagebox.askyesno", return_value=True):
             tab.forget()
         self.assertEqual(list(tab.sessions_folder().iterdir()), [])
