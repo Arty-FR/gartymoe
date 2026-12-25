@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import autotune, hardware, session
+from . import autotune, hardware, learn, session
 from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model
@@ -183,6 +183,9 @@ class StartTab:
             var = tk.BooleanVar(value=True)
             ttk.Checkbutton(left, text=session.read_prompts(path.stem)["name"], variable=var).pack(anchor="w")
             self.uses.append((path.stem, var))
+        self.mine, self.mine_text = tk.BooleanVar(value=False), tk.StringVar(value="Mes sessions réelles (aucune)")
+        self.mine_box = ttk.Checkbutton(left, textvariable=self.mine_text, variable=self.mine, state="disabled")
+        self.mine_box.pack(anchor="w")
         ttk.Label(left, text="Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", foreground=MUTED, justify="left").pack(anchor="w", pady=(4, 0))
         title("3. Objectif")
         self.balance = tk.DoubleVar(value=0.3)
@@ -215,6 +218,11 @@ class StartTab:
         self.buttons = [ttk.Button(bar, text="Lancer le serveur", command=self.launch, state="disabled"), ttk.Button(bar, text="Enregistrer le lanceur...", command=self.export, state="disabled")]
         for b in self.buttons:
             b.pack(side="left", padx=(0, 8))
+        self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
+        ttk.Checkbutton(bar, text="Apprendre de mes sessions", variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
+        self.forget_button = ttk.Button(bar, text="Effacer mes sessions", command=self.forget, state="disabled")
+        self.forget_button.pack(side="left")
+        ttk.Label(right, text="L'apprentissage garde sur ce PC les numéros des experts utilisés, jamais le texte de vos conversations.", foreground=MUTED).pack(anchor="w", pady=(0, 8))
         columns = {"context": "Contexte", "speed": "Tokens/s", "prompt": "Lecture t/s", "experts": "Réglages", "status": "Résultat"}
         self.table = ttk.Treeview(right, columns=list(columns), show="headings", height=8)
         for key, text in columns.items():
@@ -236,8 +244,8 @@ class StartTab:
             server = filedialog.askopenfilename(title="Où est llama-server ?", filetypes=[("Moteur", "llama-server*")])
             if not server:
                 return
-        self.settings.update(server=server, rpc=self.rpc.get().strip())
-        self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
+        self.settings.update(server=server)
+        self.save_settings()
         rpc = self.settings["rpc"]
 
         def work():
@@ -252,7 +260,34 @@ class StartTab:
         gpus = ", ".join(f"{d.name} ({number(d.free_mib / 1024)} Gio libres)" for d in devices)
         self.model_text.set(f"{model.name}\n{number(model.size / 2**30)} Gio{parts}, contexte jusqu'à {tokens(model.n_ctx_train)}\n{gpus}")
         self.devices, self.results = devices, []
+        self.count_sessions()
         self.refresh(None)
+
+    def save_settings(self):
+        self.settings.update(rpc=self.rpc.get().strip(), learn=self.learn.get())
+        self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
+
+    # sessions of the user
+
+    def sessions_folder(self) -> Path:
+        return learn.folder_of(self.app.folder, self.app.model.to_dict())
+
+    def count_sessions(self):
+        folder = self.sessions_folder()
+        learn.gather(folder, self.app.model.to_dict(), self.app.log)
+        n = len(list(folder.glob("*.npz")))
+        self.mine_text.set(f"Mes sessions réelles ({n or 'aucune'})")
+        self.mine_box["state"] = self.forget_button["state"] = "normal" if n else "disabled"
+        if not n:
+            self.mine.set(False)
+
+    def forget(self):
+        if messagebox.askyesno("Mes sessions", "Effacer définitivement ce que l'application a appris de vos sessions avec ce modèle ?"):
+            try:
+                learn.forget(self.sessions_folder())
+            except PermissionError:
+                messagebox.showinfo("Mes sessions", "Le serveur enregistre encore une session. Fermez-le puis recommencez.")
+            self.count_sessions()
 
     # search
 
@@ -280,7 +315,9 @@ class StartTab:
         except ValueError as e:
             messagebox.showerror("Objectif", str(e))
             return
-        if not uses:
+        self.count_sessions()
+        mine = learn.sessions(self.sessions_folder(), self.app.model.to_dict()) if self.mine.get() else []
+        if not uses and not mine:
             messagebox.showinfo("Utilisation", "Cochez au moins une utilisation.")
             return
         config, model, devices, folder = self.app.config.copy(), self.app.model, self.devices, self.app.folder
@@ -288,7 +325,9 @@ class StartTab:
         self.refresh(None)
 
         def work():
-            activity = self.activity(config, model, devices, goals, uses, folder)
+            activity = self.activity(config, model, devices, goals, uses, folder) if uses else None
+            if mine:
+                activity = self.personal(config, model, devices, goals, activity, mine, folder)
             self.app.events.put(("call", lambda: self.app.set_activity(activity)))
             tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress)
             tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
@@ -313,6 +352,34 @@ class StartTab:
                 a.save(folder / f"{key}.npz")
                 found[key] = a
         return merge([(a, 1.0) for a in found.values()])
+
+    def personal(self, config, model, devices, goals, general: Activity | None, mine: list[Activity], folder) -> Activity:
+        """The sessions of the user, unless they do worse than the chosen uses on the most recent ones."""
+        if general is None:
+            return learn.mix(mine)
+        tuner, contexts, targets = Tuner(config, model, devices, general, goals, folder / "recherche", self.app.progress), [], []
+        # the placement matters most in the largest contexts, but not when almost all the experts leave the GPUs
+        for context in sorted((n for n in autotune.CONTEXTS if n >= goals.min_context and n <= (model.n_ctx_train or n)), reverse=True):
+            try:
+                targets.append(tuner.targets(autotune.Candidate(context)))
+            except (PlacementError, autotune.MemoryError_):
+                continue
+            contexts.append(context)
+            if len(contexts) == 4:
+                break
+        if not targets:
+            return general
+        found = learn.choose(mine, general, tuner.size, targets)
+        if found is None:
+            self.app.progress(f"{len(mine)} session(s) : trop peu pour les vérifier, elles sont mélangées aux utilisations cochées")
+            return merge([(general, 1.0), (learn.mix(mine), 1.0)])
+        activity, name, gains = found
+        if name == "general":
+            self.app.progress(f"{len(mine)} sessions vérifiées : pas de gain net, les utilisations cochées sont gardées")
+        else:
+            self.app.progress(f"{len(mine)} sessions vérifiées sur les plus récentes, calcul des experts estimé : "
+                              + ", ".join(f"{100 * (g - 1):+.0f} % à {tokens(n)}" for n, g in zip(contexts, gains)))
+        return activity
 
     def add(self, r: Result):
         if r not in self.results:
@@ -364,8 +431,11 @@ class StartTab:
     def export(self):
         path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[("Lanceur", "*" + LAUNCHER)])
         if path and self.chosen:
-            autotune.write_launcher(self.chosen, path)
+            autotune.write_launcher(self.chosen, path, self.recording())
             self.app.log(f"lanceur créé : {path}")
+
+    def recording(self) -> dict[str, str] | None:
+        return learn.recording(self.sessions_folder()) if self.learn.get() else None
 
     def launch(self):
         if self.app.worker and self.app.worker.is_alive():
@@ -376,6 +446,6 @@ class StartTab:
             if s.connect_ex(("127.0.0.1", port)) == 0:
                 messagebox.showinfo("Serveur", f"Le port {port} est déjà utilisé : un serveur tourne peut-être déjà.")
                 return
-        path = autotune.write_launcher(self.chosen, self.app.folder / f"serveur{LAUNCHER}")
+        path = autotune.write_launcher(self.chosen, self.app.folder / f"serveur{LAUNCHER}", self.recording())
         autotune.open_launcher(path)
         self.app.status.set(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}")

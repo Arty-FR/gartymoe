@@ -10,6 +10,7 @@ import json
 import math
 import os
 import platform
+import shlex
 import socket
 import subprocess
 import threading
@@ -448,9 +449,21 @@ def open_launcher(path: str | Path) -> None:
         subprocess.Popen(["sh", str(path)], stdin=subprocess.DEVNULL, start_new_session=True)
 
 
-def write_launcher(result: Result, output: str | Path) -> Path:
+def write_launcher(result: Result, output: str | Path, env: dict[str, str] | None = None) -> Path:
+    """env: more variables for the server."""
     if not result.launcher:
         raise AutotuneError("ce resultat n'a pas de lanceur")
     output = Path(output)
-    output.write_text(Path(result.launcher).read_text(encoding="utf-8"), encoding="utf-8", newline="")
+    with open(result.launcher, encoding="utf-8", newline="") as f:
+        text = f.read()
+    if env:
+        if output.suffix == ".sh":
+            start, lines = "set -e\n", [f"export {k}={shlex.quote(v)}\n" for k, v in env.items()]
+        else:
+            start, lines = "setlocal\r\n", [f'set "{k}={v.replace("%", "%%")}"\r\n' for k, v in env.items()]
+        head, found, tail = text.partition(start)
+        if not found:
+            raise AutotuneError("lanceur de forme inattendue")
+        text = head + start + "".join(lines) + tail
+    output.write_text(text, encoding="utf-8", newline="")
     return output

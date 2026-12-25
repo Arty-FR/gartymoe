@@ -163,7 +163,20 @@ class Window(unittest.TestCase):
         self.assertGreater(app.counts.sum(), 0)
         with mock.patch("expert_profiler.simple.autotune.open_launcher") as opened:
             tab.launch()
-        self.assertIn(paths[0].name, Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
+            text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
+            self.assertIn(paths[0].name, text)
+            self.assertNotIn("LLAMA_EXPERT_TRACE", text)  # nothing is recorded unless the user asks for it
+            tab.learn.set(True)
+            tab.launch()
+        self.assertIn("LLAMA_EXPERT_TRACE_EVERY", Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
+        self.assertEqual(str(tab.mine_box["state"]), "disabled")
+        for i in range(5):
+            autotune.neutral_activity(app.model).save(tab.sessions_folder() / f"{i}-1.npz")
+        tab.count_sessions()
+        self.assertIn("(5)", tab.mine_text.get())
+        with mock.patch("tkinter.messagebox.askyesno", return_value=True):
+            tab.forget()
+        self.assertEqual(list(tab.sessions_folder().iterdir()), [])
         self.assertEqual(self.errors, [])
 
 
