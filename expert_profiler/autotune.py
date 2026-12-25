@@ -40,7 +40,8 @@ ENGINE = {"LLAMA_EXPERT_PARTIAL_SUM": "1", "GGML_SCHED_ASYNC_COPIES": "1", "LLAM
 LAUNCHER = ".bat" if os.name == "nt" else ".sh"
 
 
-PROCESS_MIB = 3584     # system memory of the server besides the experts, measured: programs, CUDA, requests, tensors read on demand
+PROCESS_MIB = 4608     # system memory of the server besides the experts and the prompt cache, measured after a conversation of 40 turns:
+                       # programs, CUDA, requests, tensors read on demand, 32 context checkpoints
 PROMPT_CACHE_MIB = 8192  # default of llama-server
 
 
