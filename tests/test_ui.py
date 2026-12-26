@@ -1,9 +1,11 @@
 import json
 import struct
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -53,6 +55,14 @@ class Window(unittest.TestCase):
         (self.dir / "srv.exe").write_bytes(b"")
         Config(str(self.dir / "srv.exe"), ["-m", str(self.dir / "m.gguf"), "--device", "CUDA0"]).save(self.dir / "c.json")
         self.app = App(self.root, self.dir / "data")
+        self.addCleanup(self.close)
+
+    def close(self):
+        """Images belong to the first window that exists: none may stay open for the next test."""
+        try:
+            self.root.destroy()
+        except tk.TclError:  # already closed by the test
+            pass
 
     def wait(self, condition):
         end = time.time() + 20
@@ -132,7 +142,13 @@ class Window(unittest.TestCase):
             return {k: autotune.neutral_activity(app.model) for k, _ in rows}
         with mock.patch.object(autotune.Tuner, "run", run), mock.patch("gartymoe.autotune.estimate", return_value={}), mock.patch("gartymoe.simple.session.collect", collect):
             tab.optimize()
+            self.assertEqual(str(tab.go["state"]), "disabled")
+            app.show_banner()
+            self.assertIn("En cours : Optimisation", app.banner_title.cget("text"))
+            self.assertTrue(app.banner.winfo_manager())
             self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
+            self.assertIn("Lancer le serveur", app.banner_detail.cget("text"))
+            self.assertEqual((str(tab.go["state"]), str(tab.buttons[0]["state"])), ("normal", "normal"))
             n = len(collected)
             tab.optimize()
             self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
@@ -167,8 +183,11 @@ class Window(unittest.TestCase):
             text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
             self.assertIn(paths[0].name, text)
             self.assertNotIn("LLAMA_EXPERT_TRACE", text)  # nothing is recorded unless the user asks for it
+            self.assertTrue(app.server.alive)
+            app.server = None
             tab.learn.set(True)
             tab.launch()
+            app.server = None
         self.assertIn("LLAMA_EXPERT_TRACE_EVERY", Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
         self.assertEqual(str(tab.mine_box["state"]), "disabled")
         for i in range(5):
@@ -190,6 +209,55 @@ class Window(unittest.TestCase):
         self.assertEqual(list(tab.sessions_folder().iterdir()), [])
         self.assertEqual(self.errors, [])
         self.switch(app)
+
+    def test_server_banner(self):
+        """Loading, ready, then closed by the user; a second server is refused meanwhile."""
+        app, code = self.app, [503]
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(code[0])
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+        web = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        app.watch_server(web.server_port)
+        self.wait(lambda: "démarre" in app.banner_title.cget("text"))
+        self.assertFalse(app.banner_buttons.winfo_manager())
+        self.assertFalse(app.server_closed())
+        self.assertEqual(len(self.errors), 1)
+        self.errors.clear()
+        code[0] = 200
+        self.wait(lambda: f"prêt : http://127.0.0.1:{web.server_port}" in app.banner_title.cget("text"))
+        self.assertTrue(app.banner_buttons.winfo_manager())
+        app.copy_address()
+        self.assertEqual(self.root.clipboard_get(), app.server.url)
+        web.shutdown()
+        web.server_close()
+        self.wait(lambda: "arrêté" in app.banner_title.cget("text"))
+        self.assertTrue(app.server_closed())
+
+    def test_task_banner(self):
+        app, step = self.app, threading.Event()
+
+        def work():
+            app.phase("mesure", 0.5, 1.0)
+            app.progress("[1/2] essai")
+            step.wait(10)
+            app.progress("suite")
+        app.run("Essai", work)
+        self.wait(lambda: "mesure : 75 %" in app.banner_title.cget("text"))
+        self.assertIn("[1/2] essai", app.banner_detail.cget("text"))
+        app.stop_task()
+        step.set()
+        self.wait(lambda: "annulé" in app.banner_title.cget("text"))
+        app.run("Essai", lambda: 1 / 0)
+        with self.assertRaises(AssertionError):  # the message box of the failure
+            self.wait(lambda: False)
+        app.show_banner()
+        self.assertIn("échec", app.banner_title.cget("text"))
 
     def switch(self, app):
         """English and back: what was chosen and measured stays."""

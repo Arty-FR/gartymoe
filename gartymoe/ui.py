@@ -1,13 +1,18 @@
 """Desktop application: python -m gartymoe ui"""
 from __future__ import annotations
 
+import http.client
 import json
 import queue
+import re
 import sys
 import threading
 import time
 import tkinter as tk
 import traceback
+import urllib.error
+import urllib.request
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -25,8 +30,32 @@ from .system import WINDOWS, data_folder, engine_path
 from .views import PALETTE, grid, rank_order, to_ppm
 
 
+COLORS = {"work": ("#dcebff", "#0b3d78"), "good": ("#d9f2df", "#14532d"), "bad": ("#fde0e0", "#7f1d1d"), "off": ("#e8e8e8", "#333333")}  # background, text
+
+
 class Cancelled(Exception):
     pass
+
+
+class Task:
+    """Work shown in the banner."""
+    def __init__(self, name: str):
+        self.name, self.detail, self.started = name, "", time.monotonic()
+        self.low, self.high, self.fraction = 0.0, 1.0, None  # part of the bar of the current phase, None: unknown length
+
+
+class Server:
+    """Server started by the application, followed through its port."""
+    def __init__(self, port: int, own_window: bool):
+        self.port, self.own_window, self.state = port, own_window, "loading"  # loading, ready, stopped or failed
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def alive(self) -> bool:
+        return self.state in ("loading", "ready")
 
 
 class App:
@@ -42,12 +71,15 @@ class App:
         self.devices: list = []
         self.live = None        # (process, log, trace path, read position)
         self.worker = None
+        self.task: Task | None = None
+        self.server: Server | None = None
+        self.notice = None      # (color, title, detail) of the last task that ended
         self.cancel = threading.Event()
         self.events: queue.Queue = queue.Queue()
         self.photo = None
         self.dirty = True
         root.title(f"GartyMoE {__version__}")
-        root.geometry("1320x860")
+        root.geometry(f"1320x{min(960, root.winfo_screenheight() - 90)}")  # room for the banner
         if versions.root() and WINDOWS:
             root.iconbitmap(default=sys.executable)  # the icon of the package
         root.minsize(900, 600)
@@ -73,6 +105,15 @@ class App:
         info = ttk.Label(self.root, textvariable=self.info, padding=(10, 0, 10, 6), justify="left")
         info.pack(fill="x")
         info.bind("<Configure>", lambda e: info.configure(wraplength=e.width - 20))
+        self.banner = tk.Frame(self.root, padx=14, pady=8)
+        self.banner_title = tk.Label(self.banner, font=("TkDefaultFont", 13, "bold"), anchor="w")
+        self.banner_detail = tk.Label(self.banner, anchor="w", justify="left")
+        self.banner_bar = ttk.Progressbar(self.banner, maximum=1.0)
+        self.banner_buttons = tk.Frame(self.banner)
+        ttk.Button(self.banner_buttons, text=tr("Ouvrir dans le navigateur", "Open in the browser"), command=lambda: webbrowser.open(self.server.url)).pack(side="left")
+        ttk.Button(self.banner_buttons, text=tr("Copier l'adresse", "Copy the address"), command=self.copy_address).pack(side="left", padx=8)
+        self.banner_title.pack(fill="x")
+        self.banner_detail.pack(fill="x")
         self.tabs = ttk.Notebook(self.root)
         self.tabs.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         for title, build in ((tr("Démarrer", "Start"), self.build_start), ("Experts", self.build_grid), (tr("Activités", "Activities"), self.build_activities), ("Placement", self.build_placement), (tr("Mesures", "Measurements"), self.build_bench), (tr("Journal", "Log"), self.build_log)):
@@ -82,7 +123,7 @@ class App:
 
     def switch_language(self):
         """The widgets are built again in the other language, with what the user had chosen and measured."""
-        if self.live or self.worker and self.worker.is_alive():
+        if self.live or self.task:
             messagebox.showinfo(tr("Langue", "Language"), tr("Attendez la fin de la tâche en cours et arrêtez le serveur observé avant de changer de langue.", "Wait for the end of the current task and stop the observed server before changing the language."))
             return
         def value(var):
@@ -280,21 +321,107 @@ class App:
         bar.pack(side="right", fill="y")
         self.log_text.pack(fill="both", expand=True)
 
+    # banner: what runs now, in large letters
+
+    def banner_text(self) -> tuple | None:
+        """(color, title, detail) of what matters most: the task, then the server, then the end of the last task."""
+        if self.task:
+            seconds = int(time.monotonic() - self.task.started)
+            share = "" if self.task.fraction is None else tr(f" : {100 * self.task.fraction:.0f} %", f": {100 * self.task.fraction:.0f}%")
+            return "work", tr(f"En cours : {self.task.name}{share}", f"In progress: {self.task.name}{share}"), f"{seconds // 60} min {seconds % 60:02} s   {self.task.detail}"
+        s = self.server
+        if not s:
+            return self.notice
+        window = tr("Gardez la fenêtre noire ouverte : la fermer arrête le serveur.", "Keep the black window open: closing it stops the server.") if s.own_window else ""
+        return {"loading": ("work", tr("Le serveur démarre...", "The server is starting..."), tr("Chargement du modèle, environ une minute. ", "Loading the model, about one minute. ") + window),
+                "ready": ("good", tr(f"Le serveur est prêt : {s.url}", f"The server is ready: {s.url}"), window),
+                "stopped": ("off", tr("Le serveur est arrêté", "The server has stopped"), ""),
+                "failed": ("bad", tr("Le serveur n'a pas démarré", "The server did not start"), tr("Regardez le message dans la fenêtre noire.", "Look at the message in the black window.") if s.own_window else "")}[s.state]
+
+    def show_banner(self):
+        shown = self.banner_text()
+        if not shown:
+            self.banner.pack_forget()
+            return
+        color, title, detail = shown
+        back, ink = COLORS[color]
+        for w in (self.banner, self.banner_title, self.banner_detail, self.banner_buttons):
+            w.configure(bg=back)
+        self.banner_title.configure(text=title, fg=ink)
+        self.banner_detail.configure(text=detail, fg=ink)
+        if color == "work":
+            fraction = self.task.fraction if self.task else None
+            if fraction is None:
+                self.banner_bar.configure(mode="indeterminate", value=time.monotonic() / 3 % 1)
+            else:
+                self.banner_bar.configure(mode="determinate", value=fraction)
+            self.banner_bar.pack(fill="x", pady=(6, 0))
+        else:
+            self.banner_bar.pack_forget()
+        if not self.task and self.server and self.server.state == "ready":
+            self.banner_buttons.pack(anchor="w", pady=(6, 0))
+        else:
+            self.banner_buttons.pack_forget()
+        self.banner.pack(fill="x", padx=8, pady=(0, 8), before=self.tabs)
+
+    def phase(self, name: str, low: float, high: float):
+        """From any thread: the task goes on with another part, from low to high on the bar."""
+        def change():
+            if self.task:
+                self.task.name, self.task.low, self.task.high, self.task.fraction = name, low, high, low
+        self.events.put(("call", change))
+
+    def advance(self, done: int, total: int):
+        if self.task and total:
+            self.task.fraction = self.task.low + (self.task.high - self.task.low) * min(1.0, done / total)
+
+    def copy_address(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.server.url)
+
+    def watch_server(self, port: int, own_window: bool = True):
+        """Follows a server until it stops. The engine opens its port first, then answers once the model is loaded."""
+        server = self.server = Server(port, own_window)
+        self.notice = None
+
+        def body():
+            seen, refused, limit = False, 0, time.monotonic() + 60
+            while self.server is server:
+                try:
+                    with urllib.request.urlopen(server.url + "/health", timeout=5) as r:
+                        state, seen, refused = "ready" if r.status == 200 else "loading", True, 0
+                except urllib.error.HTTPError:  # 503 while loading
+                    state, seen, refused = "loading", True, 0
+                except (OSError, http.client.HTTPException) as e:
+                    if isinstance(getattr(e, "reason", e), TimeoutError):  # busy, not gone
+                        state, refused = server.state, 0
+                    else:
+                        refused += 1
+                        gone = refused >= 3 if seen else time.monotonic() > limit
+                        state = server.state if not gone else "stopped" if server.state == "ready" else "failed"
+                if state != server.state:
+                    self.events.put(("server", server, state))
+                if state in ("stopped", "failed"):
+                    return
+                time.sleep(1)
+        threading.Thread(target=body, daemon=True).start()
+
     # background work
 
     def log(self, text: str):
         """From any thread."""
         self.events.put(("log", text))
 
-    def run(self, name: str, work, done=None):
-        if self.worker and self.worker.is_alive():
+    def run(self, name: str, work, done=None, finished: str = ""):
+        """finished: shown in the banner when the work succeeded."""
+        if self.task:
             messagebox.showinfo(tr("Tâche en cours", "Task in progress"), tr("Attendez la fin de la tâche en cours ou annulez-la.", "Wait for the end of the current task or cancel it."))
             return
         self.cancel.clear()
 
         def body():
             try:
-                self.events.put(("done", name, done, work()))
+                self.events.put(("done", name, done, work(), finished))
             except Cancelled:
                 self.events.put(("failed", name, None))
             except Exception as e:
@@ -302,6 +429,8 @@ class App:
                 self.events.put(("failed", name, str(e) if known else traceback.format_exc()))
         self.status.set(name + "...")
         self.stop_button["state"] = "normal"
+        self.task, self.notice = Task(name), None
+        self.start.refresh_buttons()
         self.worker = threading.Thread(target=body, daemon=True)
         self.worker.start()
 
@@ -313,6 +442,8 @@ class App:
 
     def stop_task(self):
         self.cancel.set()
+        if self.task:
+            self.task.name = tr("annulation après la requête en cours", "cancelling after the current request")
         self.status.set(tr("Annulation après la requête en cours...", "Cancelling after the current request..."))
 
     def tick(self):
@@ -326,25 +457,43 @@ class App:
                 self.log_text.see("end")
             elif e[0] == "status":
                 self.status.set(e[1])
+                if self.task:
+                    self.task.detail = e[1].strip()
+                    if m := re.match(r"\[(\d+)/(\d+)\]", self.task.detail):
+                        self.advance(int(m[1]), int(m[2]))
+            elif e[0] == "server":
+                e[1].state = e[2]
             elif e[0] == "call":
                 e[1]()
             elif e[0] == "result":
                 self.add_result(e[1])
             else:
                 self.stop_button["state"] = "disabled"
+                self.task = None
+                self.start.refresh_buttons()
                 if e[0] == "failed":
+                    self.notice = ("bad", tr(f"{e[1]} : échec", f"{e[1]}: failed"), "") if e[2] else ("off", tr(f"{e[1]} : annulé", f"{e[1]}: cancelled"), "")
                     self.status.set(tr(f"{e[1]} : échec", f"{e[1]}: failed"))
                     self.log(tr(f"{e[1]} : {e[2] or 'annulé'}", f"{e[1]}: {e[2] or 'cancelled'}"))
                     if e[2]:
                         messagebox.showerror(e[1], e[2][-1500:])
                 else:
                     self.status.set(tr(f"{e[1]} : terminé", f"{e[1]}: done"))
+                    self.notice = ("good", tr(f"{e[1]} : terminé", f"{e[1]}: done"), e[4]) if e[4] else None
                     if e[2]:
                         e[2](e[3])
         self.read_live()
+        self.show_banner()
         if self.dirty:
             self.draw()
         self.root.after(100, self.tick)
+
+    def server_closed(self) -> bool:
+        """Two servers do not fit in the memory of the GPUs."""
+        if not (self.server and self.server.alive):
+            return True
+        messagebox.showinfo(tr("Serveur", "Server"), tr("Un serveur lancé par GartyMoE tourne encore. Fermez d'abord sa fenêtre.", "A server started by GartyMoE is still running. Close its window first."))
+        return False
 
     # configuration
 
@@ -585,7 +734,7 @@ class App:
     def toggle_live(self):
         if self.live:
             self.stop_live()
-        elif self.ready() and not (self.worker and self.worker.is_alive()):
+        elif self.ready() and not self.task and self.server_closed():
             config = self.planned_config() if self.plan else self.config.copy()
             config.set("--host", "127.0.0.1")
             trace = self.folder / "direct.bin"
@@ -595,11 +744,12 @@ class App:
             self.live = [start(config, log), log, trace, 0]
             self.counts[:] = 0
             self.live_button["text"] = tr("Arrêter le serveur", "Stop the server")
+            self.watch_server(int(config.get("--port", "8080")), own_window=False)
             self.status.set(tr(f"Serveur en cours de chargement, http://127.0.0.1:{config.get('--port', '8080')}", f"The server is loading, http://127.0.0.1:{config.get('--port', '8080')}"))
 
     def stop_live(self):
         process, log, trace, _ = self.live
-        self.live = None
+        self.live = self.server = None
         process.kill()
         process.wait()
         log.close()
@@ -725,7 +875,7 @@ class App:
     def close(self):
         if self.live:
             self.stop_live()
-        if self.worker and self.worker.is_alive():
+        if self.task and self.worker.is_alive():
             self.cancel.set()
             self.status.set(tr("Arrêt du serveur en cours...", "Stopping the server..."))
             self.root.after(300, self.close)

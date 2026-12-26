@@ -18,6 +18,8 @@ from .system import default_server
 
 INK, MUTED, GRID, SURFACE, BLUE, GRAY, RED = "#191919", "#666666", "#e6e6e6", "#ffffff", "#257de0", "#a6a6a6", "#c62f2f"
 
+OBSERVE = 0.33  # share of the time of a quick search spent to discover the uses
+
 
 def status(r: Result) -> str:
     return tr({"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}.get(r.status, r.status), {"memory": "not enough memory", "crash": "server stopped", "unstable": "unstable results"}.get(r.status, r.status))
@@ -156,6 +158,8 @@ class StartTab:
             self.settings = {}
         left = ttk.Frame(frame, padding=(0, 0, 14, 0))
         left.pack(side="left", fill="y")
+        self.go = ttk.Button(left, text=tr("Lancer l'optimisation", "Start the optimization"), command=self.optimize)
+        self.go.pack(side="bottom", anchor="w", pady=6)  # first, so that a small window never hides it
         right = ttk.Frame(frame)
         right.pack(side="left", fill="both", expand=True)
 
@@ -204,8 +208,6 @@ class StartTab:
         line(tr(" Mémoire vive", " System memory"), self.ram, unit=tr("Gio", "GiB"))
         line(tr(" Mémoire de chaque GPU", " Memory of each GPU"), self.vram, unit=tr("Gio", "GiB"))
         line(tr(" GPU d'un autre PC (IP:port)", " GPU of another PC (IP:port)"), self.rpc, width=20)
-        self.go = ttk.Button(left, text=tr("Lancer l'optimisation", "Start the optimization"), command=self.optimize)
-        self.go.pack(anchor="w", pady=6)
 
         self.chart = Chart(right, self.select)
         self.chart.pack(fill="both", expand=True)
@@ -359,8 +361,15 @@ class StartTab:
         return Goals(balance=self.balance.get(), min_context=names.get(self.min_context.get(), 0), min_speed=value(self.min_speed), ram_limit_mib=int(value(self.ram) * 1024),
                      vram_limit_mib={d.id: int(gpu * 1024) for d in self.devices if d.kind == "gpu"} if gpu else {}, level=next(k for k, name in self.level_names.items() if name == self.level.get()))
 
+    def refresh_buttons(self):
+        """A button that cannot work now is gray."""
+        busy = self.app.task is not None
+        self.go["state"] = "disabled" if busy else "normal"
+        for b in self.buttons:
+            b["state"] = "normal" if self.chosen and not busy else "disabled"
+
     def optimize(self):
-        if not self.app.ready():
+        if not self.app.ready() or not self.app.server_closed():
             return
         uses = [key for key, var in self.uses if var.get()]
         try:
@@ -377,6 +386,8 @@ class StartTab:
         self.results = []
         self.refresh(None)
 
+        self.observed = False  # uses discovered in this search
+
         def work():
             activity = self.activity(config, model, devices, goals, uses, folder) if uses else learn.mix(mine)
             if uses and mine and len(mine) < learn.MIN_SESSIONS:
@@ -384,8 +395,13 @@ class StartTab:
             self.app.events.put(("call", lambda: self.app.set_activity(activity)))
             tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress, sessions=mine if uses else None)
             tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
+            if self.observed:
+                self.app.phase(tr("optimisation, étape 2 sur 2, mesure des configurations", "optimization, step 2 of 2, measuring the configurations"), OBSERVE, 1.0)
+            else:
+                self.app.phase(tr("optimisation, mesure des configurations", "optimization, measuring the configurations"), 0.0, 1.0)
             return tuner.search()
-        self.app.run(tr("Optimisation", "Optimization"), work, lambda _: self.choose())
+        self.app.run(tr("Optimisation", "Optimization"), work, lambda _: self.choose(),
+                     tr("Le meilleur choix est entouré sur le graphique. Cliquez maintenant sur « Lancer le serveur ».", "The best choice is circled on the chart. Now click \"Start the server\"."))
 
     def activity(self, config, model, devices, goals, uses, folder) -> Activity:
         """The recorded activities; the missing ones are recorded first."""
@@ -398,7 +414,9 @@ class StartTab:
         found = {key: load(key) for key in uses}
         missing = [key for key, a in found.items() if a is None]
         if missing:
+            self.observed = True
             self.app.progress(tr(f"Observation du modèle : {len(missing)} utilisation(s) à découvrir", f"Observing the model: {len(missing)} use(s) to discover"))
+            self.app.phase(tr("optimisation, étape 1 sur 2, observation du modèle", "optimization, step 1 of 2, observing the model"), 0.0, OBSERVE)
             neutral = Tuner(config, model, devices, autotune.neutral_activity(model), goals, folder / "recherche", self.app.progress)
             first = neutral.prepare(autotune.Candidate(max(goals.min_context, 32768)))[0]
             for key, a in zip(missing, session.collect(first, model.to_dict(), [(key, 1.0) for key in missing], folder / "serveur.log", 256, "train", self.app.progress).values()):
@@ -409,6 +427,7 @@ class StartTab:
     def add(self, r: Result):
         if r not in self.results:
             self.results.append(r)
+        self.app.advance(len(self.results), LEVELS[self.goals().level][0])
         self.choose()
 
     # choice
@@ -435,8 +454,7 @@ class StartTab:
         for i, r in enumerate(self.results):
             state = (tr("choisi", "chosen") if r is chosen else tr("correct", "good")) if r.ok else status(r)
             self.table.insert("", "end", iid=str(i), values=(tokens(r.candidate.context), number(r.speed) if r.ok else "", number(r.prompt_speed, 0) if r.prompt_speed else "", " | ".join(describe(r)), state))
-        for b in self.buttons:
-            b["state"] = "normal" if chosen else "disabled"
+        self.refresh_buttons()
         if chosen:
             context = thousands(chosen.candidate.context)
             self.summary.set(tr(f"Choix : {number(chosen.speed)} tokens par seconde avec un contexte de {context} tokens.\n", f"Choice: {number(chosen.speed)} tokens per second with a context of {context} tokens.\n")
@@ -463,8 +481,10 @@ class StartTab:
         return learn.recording(self.sessions_folder()) if self.learn.get() else None
 
     def launch(self):
-        if self.app.worker and self.app.worker.is_alive():
+        if self.app.task:
             messagebox.showinfo(tr("Tâche en cours", "Task in progress"), tr("Attendez la fin de la tâche en cours ou annulez-la.", "Wait for the end of the current task or cancel it."))
+            return
+        if not self.app.server_closed():
             return
         port = int(self.app.config.get("--port") or 8080)
         with socket.socket() as s:
@@ -473,4 +493,5 @@ class StartTab:
                 return
         path = autotune.write_launcher(self.chosen, self.app.folder / f"serveur{LAUNCHER}", self.recording())
         autotune.open_launcher(path)
+        self.app.watch_server(port)
         self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))
