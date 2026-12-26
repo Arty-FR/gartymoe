@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.5] - unreleased
+## [0.1.5] - 2026-12-26
 
 ### Added
 - Two more architectures: `nemotron_h_moe` (Nemotron 3 Nano) and `granitehybrid` (Granite 4.0 H). Calculations checked on small generated models, memory and placement on the headers of the real files; the real models have not been run, so neither their speed nor their answers were checked.
