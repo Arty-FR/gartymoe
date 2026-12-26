@@ -11,6 +11,7 @@ from . import session
 from .activity import DECODE, Activity, read_trace
 from .config import Config
 from .placement import Target, evaluate, optimize
+from .system import engine_path
 
 STUDIES = Path(__file__).with_name("studies")
 TOP = 64  # experts of a layer compared between two groups
@@ -31,7 +32,7 @@ def record(config: Config, model: dict, study: dict, folder: str | Path, n_predi
     trace = folder / "trace.bin"
     trace.unlink(missing_ok=True)
     config = config.copy()
-    config.env.update({"LLAMA_EXPERT_TRACE": str(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
+    config.env.update({"LLAMA_EXPERT_TRACE": engine_path(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
     rows = []
     with session.server(config, folder / f"{study['name']}.log") as port:
         for i, item in enumerate(study["items"]):

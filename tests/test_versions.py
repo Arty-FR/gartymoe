@@ -1,11 +1,14 @@
 import hashlib
 import os
+import shutil
+import subprocess
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
 from gartymoe import hardware, system, versions
+from gartymoe.config import Config
 
 from .test_core import TempCase
 
@@ -25,6 +28,30 @@ class Versions(TempCase):
         super().setUp()
         self.base = self.dir / "GartyMoE"
         (self.base / "versions").mkdir(parents=True)
+
+    @unittest.skipUnless(system.WINDOWS, "cmd")
+    def test_launcher_in_a_folder_with_accents(self):
+        folder = self.dir / "Hélène 中文"
+        folder.mkdir()
+        shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32/where.exe", folder / "llama-server.exe")
+        c = Config(str(folder / "llama-server.exe"), ["cmd.exe"], {"LLAMA_X": str(folder)}, str(folder))
+        (folder / "o.bat").write_text(c.to_bat(), encoding="utf-8", newline="")
+        r = subprocess.run(["cmd", "/c", str(folder / "o.bat")], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        self.assertEqual((r.returncode, b"cmd.exe" in r.stdout), (0, True), r.stdout + r.stderr)
+        self.assertEqual(Config.load(folder / "o.bat").server, c.server)
+
+    @unittest.skipUnless(system.WINDOWS, "character set of Windows")
+    def test_engine_path(self):
+        self.assertTrue(system.engine_path(self.dir / "é.csv").endswith("é.csv"))
+        folder = self.dir / "中文"
+        folder.mkdir()
+        try:
+            path = system.engine_path(folder / "a.csv")
+        except OSError as e:  # this disk has no short names
+            self.assertIn("caractères spéciaux", str(e))
+        else:
+            path.encode("mbcs", "strict")
+            self.assertTrue(Path(path).parent.samefile(folder))
 
     def test_update_and_return(self):
         for name in ("0.9.0", "0.10.0-beta1", "0.10.0"):

@@ -17,6 +17,7 @@ import numpy as np
 from .activity import DECODE, PREFILL, TRACE_HEADER, Activity, ActivityError, _Builder, trace_header
 from .config import Config
 from .session import _post, server
+from .system import engine_path
 
 ROLES = {"system": "system", "developer": "system", "user": "user", "human": "user", "assistant": "assistant", "gpt": "assistant", "model": "assistant",
          "tool": "tool", "function": "tool", "tool_result": "tool"}
@@ -247,7 +248,7 @@ def replay(config: Config, model: dict, sessions: list[Session], folder: Path, m
     limit = min(max_tokens, int(config.get("-c", "0") or 0) - 64 if config.get("-c") else max_tokens)
     trace, log = folder.resolve() / "rejeu.tmp", folder.resolve() / "rejeu.log"
     trace.unlink(missing_ok=True)
-    config.env.update({"LLAMA_EXPERT_TRACE": str(trace), "LLAMA_EXPERT_TRACE_EVERY": "1", "LLAMA_EXPERT_TRACE_MAX_MIB": "4096"})
+    config.env.update({"LLAMA_EXPERT_TRACE": engine_path(trace), "LLAMA_EXPERT_TRACE_EVERY": "1", "LLAMA_EXPERT_TRACE_MAX_MIB": "4096"})
     masks, done, seconds, total = [], [], 0.0, 0
     try:
         with server(config, log) as port:

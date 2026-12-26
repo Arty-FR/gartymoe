@@ -11,6 +11,7 @@ import numpy as np
 
 from .activity import DECODE, Activity, ActivityError, merge, read_trace
 from .placement import Target, build_plan, evaluate
+from .system import engine_path
 
 EVERY = 16         # measured cost: 0.5 % of the speed, 5 % with all the passes
 MIN_PASSES = 20    # of a session worth keeping
@@ -27,7 +28,7 @@ def folder_of(root: str | Path, model: dict) -> Path:
 def recording(folder: Path) -> dict[str, str]:
     """Variables of a server that records its session. The engine creates one file per launch in the folder."""
     folder.mkdir(parents=True, exist_ok=True)
-    return {"LLAMA_EXPERT_TRACE": str(folder.resolve()), "LLAMA_EXPERT_TRACE_EVERY": str(EVERY), "LLAMA_EXPERT_TRACE_MAX_MIB": "256"}
+    return {"LLAMA_EXPERT_TRACE": engine_path(folder), "LLAMA_EXPERT_TRACE_EVERY": str(EVERY), "LLAMA_EXPERT_TRACE_MAX_MIB": "256"}
 
 
 def _running(path: Path) -> bool:

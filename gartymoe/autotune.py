@@ -28,7 +28,7 @@ from .gguf import Model
 from .hardware import Device
 from .memory import MemoryError_, estimate
 from .placement import DEFAULT_COSTS, Plan, PlacementError, Target, build_plan, device_mib, evaluate
-from .system import FLAGS
+from .system import FLAGS, engine_path
 
 FORMAT, VERSION = "expertflow-results", 1
 CONTEXTS = [32768, 65536, 131072, 196608, 262144, 393216, 524288, 655360, 786432, 1048576]
@@ -237,7 +237,7 @@ class Tuner:
             path = self.folder / "tout-cpu.placement"
             plan.export_engine(path)
             k = self.config(c)
-            k.use_placement(str(path), devices)
+            k.use_placement(engine_path(path), devices)
             self._memory[key] = estimate(k)
         return self._memory[key]
 
@@ -296,7 +296,7 @@ class Tuner:
         plan.save(path.with_suffix(".json"))
         plan.export_engine(path)
         k = self.config(c)
-        k.use_placement(str(path), plan.devices)
+        k.use_placement(engine_path(path), plan.devices)
         stats = evaluate(plan.device, self.usage, targets)
         stats["experts_mib"] = {d: round(m) for d, m in zip(plan.devices, device_mib(plan.device, self.size, len(targets)))}
         # the prompt cache only gets what the experts leave, or the system would swap

@@ -129,7 +129,7 @@ class Config:
         def q(s: str) -> str:
             s = s.replace("%", "%%")
             return f'"{s}"' if not s or re.search(r'[\s&|<>^(),;=!\[\]$]', s) else s
-        lines = ["@echo off", "setlocal"]
+        lines = ["@echo off", "chcp 65001 >nul", "setlocal"]  # cmd reads the next lines in UTF-8
         if self.cwd:
             lines.append(f'cd /d "{self.cwd}" || exit /b 1')
         lines += [""] + [f'set "{k}={v.replace("%", "%%")}"' for k, v in self.env.items()] + [""]

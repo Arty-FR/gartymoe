@@ -22,6 +22,25 @@ def data_folder() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "gartymoe"
 
 
+def engine_path(path: str | Path) -> str:
+    """Path given to the engine in a variable: on Windows it reads them in the character set of the system, a name outside of it needs its short form."""
+    path = Path(path).resolve()
+    if not WINDOWS:
+        return str(path)
+    try:
+        str(path).encode("mbcs", "strict")
+        return str(path)
+    except UnicodeEncodeError:
+        buffer = ctypes.create_unicode_buffer(1024)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(path.parent), buffer, len(buffer))
+        short = Path(buffer.value if 0 < size < len(buffer) else path.parent) / path.name
+        try:
+            str(short).encode("mbcs", "strict")
+        except UnicodeEncodeError:
+            raise OSError(f"le moteur ne sait pas lire ce dossier, choisissez-en un sans caractères spéciaux : {path.parent}") from None
+        return str(short)
+
+
 def default_server() -> str:
     """The engine delivered with the application, or the one compiled beside it."""
     here, exe = Path(__file__).resolve(), "llama-server.exe" if WINDOWS else "llama-server"

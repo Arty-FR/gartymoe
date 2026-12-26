@@ -20,7 +20,7 @@ from .config import Config, start
 from .gguf import read_model
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, device_mib, evaluate
 from .simple import StartTab
-from .system import WINDOWS, data_folder
+from .system import WINDOWS, data_folder, engine_path
 from .views import PALETTE, grid, rank_order, to_ppm
 
 
@@ -479,7 +479,7 @@ class App:
         path = (self.folder / "actuel.placement").resolve()
         self.plan.export_engine(path)
         config = self.config.copy()
-        config.use_placement(str(path), self.plan.devices)
+        config.use_placement(engine_path(path), self.plan.devices)
         return config
 
     def export_launcher(self):
@@ -492,7 +492,7 @@ class App:
         config = self.config.copy()
         placement = Path(path).with_suffix(".placement").resolve()
         self.plan.export_engine(placement)
-        config.use_placement(str(placement), self.plan.devices)
+        config.use_placement(engine_path(placement), self.plan.devices)
         text = config.to_shell() if path.endswith(".sh") else config.to_bat()
         Path(path).write_text(text, encoding="utf-8", newline="")
         self.report.insert("1.0", f"{path}\n\n{text}\n\n")
@@ -538,7 +538,7 @@ class App:
             config.set("--host", "127.0.0.1")
             trace = self.folder / "direct.bin"
             trace.unlink(missing_ok=True)
-            config.env["LLAMA_EXPERT_TRACE"] = str(trace)
+            config.env["LLAMA_EXPERT_TRACE"] = engine_path(trace)
             log = open(self.folder / "serveur.log", "wb")
             self.live = [start(config, log), log, trace, 0]
             self.counts[:] = 0

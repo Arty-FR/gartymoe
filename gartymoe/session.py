@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .activity import Activity, merge, read_trace
 from .config import Config, start
+from .system import engine_path
 
 ACTIVITIES = Path(__file__).with_name("activities")
 
@@ -85,7 +86,7 @@ def collect(config: Config, model: dict, activities: list[tuple[str, float]], lo
     sets = [read_prompts(name) for name, _ in activities]
     trace = Path(log_path).resolve().with_name("trace.bin")  # kept if it cannot be read
     trace.unlink(missing_ok=True)
-    config.env.update({"LLAMA_EXPERT_TRACE": str(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
+    config.env.update({"LLAMA_EXPERT_TRACE": engine_path(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
     bounds, done, total = [], 0, sum(len(s[part]) for s in sets)
     with server(config, log_path) as port:
         for s in sets:

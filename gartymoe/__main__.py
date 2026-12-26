@@ -14,6 +14,7 @@ from .activity import DECODE, PREFILL, Activity, merge, read_legacy_csv
 from .config import Config
 from .gguf import GGUFError, list_models, read_model
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
+from .system import engine_path
 
 def model_of(args):
     model = read_model(args.model)
@@ -155,7 +156,7 @@ def cmd_launcher(args):
             raise ValueError("le plan a ete calcule pour un autre modele")
         path = Path(args.plan).with_suffix(".placement").resolve()
         plan.export_engine(path)
-        config.use_placement(str(path), plan.devices)
+        config.use_placement(engine_path(path), plan.devices)
     for p in config.problems():
         print("attention :", p, file=sys.stderr)
     shell = Path(args.output).suffix == ".sh"
