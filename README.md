@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.3.** Windows only for now. Speed was measured on one machine with one model.
+> **Experimental, version 0.1.4.** Windows only for now. Speed was measured on one machine with two models.
 
 ## What it does
 
@@ -20,7 +20,9 @@ It can also learn from your own sessions, on your machine only and only if you a
 
 ## Results
 
-RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Windows 11. Qwen4 35B A3B (`qwen4exp`) in IQ4_XS, KV cache in Q8_0, MTP with 2 tokens. Five short prompts of 512 generated tokens, absent from the profiling.
+RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Windows 11. Five short prompts of 512 generated tokens, absent from the profiling.
+
+**Qwen4 35B A3B** (`qwen4exp`) in IQ4_XS, KV cache in Q8_0, MTP with 2 tokens:
 
 | Context | | llama.cpp, tuned by hand | GartyMoE | Time per pass |
 |---:|---|---:|---:|---:|
@@ -29,7 +31,15 @@ RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Wi
 | 1,048,576 | speed | 19.3 t/s | **37.3 t/s** | |
 | | one pass | 110.0 ms | **58.0 ms** | **1.90x faster** |
 
-The time per pass is the fair comparison: the texts differ, so MTP does not accept the same number of tokens. The context is reserved but not filled; a full context is slower for both. "llama.cpp" is the same program without the options of GartyMoE. Method, other settings and limits: [benchmarks/README.md](benchmarks/README.md).
+**Gemma 4 26B A4B** (`gemma4`) in Q8_0, KV cache in Q8_0, no MTP:
+
+| Context | llama.cpp, tuned by hand | GartyMoE | |
+|---:|---:|---:|---:|
+| 262,144 | 37.6 t/s | **51.8 t/s** | **1.38x faster** |
+
+With this model, llama.cpp reads a long prompt faster: 763 t/s against 404 for 16,384 tokens.
+
+With MTP, the time per pass is the fair comparison: the texts differ, so MTP does not accept the same number of tokens. The context is reserved but not filled; a full context is slower for both. "llama.cpp" is the same program without the options of GartyMoE. Method, other settings and limits: [benchmarks/README.md](benchmarks/README.md).
 
 ## Install
 
@@ -47,8 +57,8 @@ From the sources: `pip install .`, compile the engine ([engine/README.md](engine
 
 | | |
 |---|---|
-| Measured with a real model | `qwen4exp` |
-| Calculations checked on small generated models, speed not measured | 70 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Measured with a real model | `qwen4exp`, `gemma4` (without MTP) |
+| Calculations checked on small generated models, speed not measured | 69 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
 | Refused with an explanation | dense models and other architectures |
 
 GartyMoE helps when the experts do not all fit on one GPU. If the whole model fits on one GPU, use llama.cpp directly.

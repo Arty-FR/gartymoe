@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.3.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
+> **Version expérimentale 0.1.4.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
 
 ## Ce que fait l'application
 
@@ -20,7 +20,9 @@ L'application peut aussi apprendre de vos propres sessions, uniquement sur votre
 
 ## Résultats
 
-RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Windows 11. Qwen4 35B A3B (`qwen4exp`) en IQ4_XS, cache KV en Q8_0, MTP à 2 tokens. Cinq prompts courts de 512 tokens générés, absents du profilage.
+RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Windows 11. Cinq prompts courts de 512 tokens générés, absents du profilage.
+
+**Qwen4 35B A3B** (`qwen4exp`) en IQ4_XS, cache KV en Q8_0, MTP à 2 tokens :
 
 | Contexte | | llama.cpp réglé à la main | GartyMoE | Durée d'une passe |
 |---:|---|---:|---:|---:|
@@ -29,7 +31,15 @@ RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Wi
 | 1 048 576 | vitesse | 19,3 t/s | **37,3 t/s** | |
 | | une passe | 110,0 ms | **58,0 ms** | **1,90 fois plus rapide** |
 
-La durée d'une passe est la comparaison juste : les textes diffèrent, donc le MTP n'accepte pas le même nombre de tokens. Le contexte est réservé mais pas rempli ; un contexte plein est plus lent dans les deux cas. « llama.cpp » est le même programme sans les options de GartyMoE. Méthode, autres réglages et limites : [benchmarks/README.md](benchmarks/README.md) (en anglais).
+**Gemma 4 26B A4B** (`gemma4`) en Q8_0, cache KV en Q8_0, sans MTP :
+
+| Contexte | llama.cpp réglé à la main | GartyMoE | |
+|---:|---:|---:|---:|
+| 262 144 | 37,6 t/s | **51,8 t/s** | **1,38 fois plus rapide** |
+
+Avec ce modèle, llama.cpp lit plus vite un long prompt : 763 t/s contre 404 pour 16 384 tokens.
+
+Avec le MTP, la durée d'une passe est la comparaison juste : les textes diffèrent, donc le MTP n'accepte pas le même nombre de tokens. Le contexte est réservé mais pas rempli ; un contexte plein est plus lent dans les deux cas. « llama.cpp » est le même programme sans les options de GartyMoE. Méthode, autres réglages et limites : [benchmarks/README.md](benchmarks/README.md) (en anglais).
 
 ## Installation
 
@@ -47,8 +57,8 @@ Depuis les sources : `pip install .`, compilez le moteur ([engine/README.md](eng
 
 | | |
 |---|---|
-| Mesuré avec un vrai modèle | `qwen4exp` |
-| Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 70 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Mesuré avec un vrai modèle | `qwen4exp`, `gemma4` (sans MTP) |
+| Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 69 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
 | Refusés avec une explication | les modèles denses et les autres architectures |
 
 GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le modèle entier tient sur une seule carte, utilisez directement llama.cpp.

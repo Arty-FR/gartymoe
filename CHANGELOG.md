@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - unreleased
+
+### Fixed
+- Gemma 4: the application accepted the model, then the engine refused it ("unsupported expert tier tensor"). The converted files have one scale per expert, now applied.
+
+### Added
+- Gemma 4 26B A4B measured with the real model: speed, long prompt and probabilities of the tokens, see `benchmarks/README.md`.
+
 ## [0.1.3] - 2026-12-26
 
 ### Added

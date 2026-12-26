@@ -1027,10 +1027,10 @@ index 2dbe9fa..3a06aff 100644
  LLAMA_API struct ggml_cgraph * llama_graph_reserve(
          struct llama_context * ctx,
 diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
-index e14fd2a..ff01f1d 100644
+index e14fd2a..33531c0 100644
 --- a/src/llama-graph.cpp
 +++ b/src/llama-graph.cpp
-@@ -2588,11 +2588,23 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2588,11 +2588,34 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
          }
      }
  
@@ -1051,11 +1051,22 @@ index e14fd2a..ff01f1d 100644
 +    static const std::vector<llama_moe_tier> no_tiers;
 +    const auto & layer_tiers = model.moe_tiers(il);
 +    const auto & tiers = !layer_tiers.empty() && layer_tiers.front().down == down_exps ? layer_tiers : no_tiers;
++    if (ggml_tensor * scale = tiers.empty() ? nullptr : get_weight_scale(down_exps)) {
++        // scale * output * weight: the same result for all the tiers, one lookup
++        if (weight_before_ffn || down_exps_b || post_exp_norm) {
++            throw std::runtime_error("expert tiers: the scale of the experts is not supported with this architecture");
++        }
++        ggml_tensor * ids = ggml_is_contiguous(selected_experts) ? selected_experts : ggml_cont(ctx0, selected_experts);
++        ggml_tensor * rows = ggml_get_rows(ctx0, ggml_reshape_2d(ctx0, scale, 1, n_expert), ggml_reshape_1d(ctx0, ids, ggml_nelements(ids)));
++        weights = ggml_mul(ctx0, weights, ggml_reshape_3d(ctx0, rows, 1, n_expert_used, n_tokens));
++        cb(weights, "ffn_moe_weights_expert_scale", il);
++        ggml_build_forward_expand(gf, weights);
++    }
 +    const llama_moe_cache_lookup cache = moe_cache == nullptr || !tiers.empty() ? llama_moe_cache_lookup{} :
          moe_cache->build_lookup(*this, { il, up_exps, gate_exps, down_exps, gate_up_exps, weight_before_ffn }, selected_experts);
  
      cur = ggml_reshape_3d(ctx0, cur, n_embd, 1, n_tokens);
-@@ -2606,12 +2618,21 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2606,12 +2629,21 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
  
      // the experts selected by mm_ids, up to the down projection, from the MoE cache if cached
      // ids are the selected experts, for the biases and scales
@@ -1079,7 +1090,7 @@ index e14fd2a..ff01f1d 100644
              cb(gate_up, "ffn_moe_gate_up", il);
  
              if (gate_up_exps_b) {
-@@ -2626,7 +2647,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2626,7 +2658,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
              cb(up, "ffn_moe_up", il);
          } else {
              // separate gate and up path
@@ -1088,7 +1099,7 @@ index e14fd2a..ff01f1d 100644
              cb(up, "ffn_moe_up", il);
  
              if (up_exps_b) {
-@@ -2635,7 +2656,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2635,7 +2667,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
              }
  
              if (gate_exps) {
@@ -1097,7 +1108,7 @@ index e14fd2a..ff01f1d 100644
                  cb(cur, "ffn_moe_gate", il);
              } else {
                  cur = up;
-@@ -2745,7 +2766,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2745,7 +2777,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
              cur = amax_src1.res;
          }
  
@@ -1106,7 +1117,7 @@ index e14fd2a..ff01f1d 100644
          cb(experts, "ffn_moe_down", il);
  
          if (amax_src1.scale_s) {
-@@ -2755,12 +2776,186 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2755,12 +2787,186 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
          return experts;
      };
  
@@ -1296,7 +1307,7 @@ index e14fd2a..ff01f1d 100644
  
      if (down_exps_b) {
          experts = ggml_add_id(ctx0, experts, down_exps_b, selected_experts);
-@@ -2784,41 +2979,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+@@ -2784,41 +2990,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
          cb(experts, "ffn_moe_post_exp_norm", il);
      }
  
@@ -1340,7 +1351,7 @@ index e14fd2a..ff01f1d 100644
      cb(moe_out, "ffn_moe_out", il);
  
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index feb0388..c8316df 100644
+index feb0388..3026123 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -7,6 +7,7 @@
@@ -2364,7 +2375,7 @@ index feb0388..c8316df 100644
      // create the backend buffers
      // note: the buffers are owned by pimpl->ctxs_bufs, this is a raw-pointer view used to load the data
      std::vector<std::pair<ggml_context *, std::vector<ggml_backend_buffer_t>>> ctx_bufs;
-@@ -2542,6 +3496,45 @@ void llama_model_base::load_tensors_hadamard() {
+@@ -2542,6 +3496,54 @@ void llama_model_base::load_tensors_hadamard() {
  }
  
  ggml_tensor * llama_model_base::create_tensor(llama_model_loader & ml, const LLM_TN_IMPL & tn, const std::initializer_list<int64_t> & ne, int flags) {
@@ -2383,9 +2394,13 @@ index feb0388..c8316df 100644
 +        if (!meta) {
 +            return nullptr;
 +        }
++        // the graph applies one scale per expert after the down projection to the router weights
++        const LLM_TN_IMPL tn_scale(tn.arch, tn.tensor, "scale", tn.bid, tn.xid);
++        const auto * scale = ml.get_weight(tn_scale.str().c_str());
++        const bool scale_ok = !scale || (tn.tensor == LLM_TENSOR_FFN_DOWN_EXPS && scale->tensor->type == GGML_TYPE_F32 &&
++                ggml_is_vector(scale->tensor) && scale->tensor->ne[0] == hparams.n_expert);
 +        if (meta->ne[2] != hparams.n_expert || meta->ne[3] != 1 || !ggml_is_contiguous(meta) ||
-+                ggml_needs_scale(meta->type) || hdmd.weight_blocks.count(name) ||
-+                ml.get_weight(LLM_TN_IMPL(tn.arch, tn.tensor, "scale", tn.bid, tn.xid).str().c_str()) ||
++                ggml_needs_scale(meta->type) || hdmd.weight_blocks.count(name) || !scale_ok ||
 +                ml.get_weight(LLM_TN_IMPL(tn.arch, tn.tensor, "input_scale", tn.bid, tn.xid).str().c_str())) {
 +            throw std::runtime_error(format("unsupported expert tier tensor '%s'", name.c_str()));
 +        }
@@ -2404,6 +2419,11 @@ index feb0388..c8316df 100644
 +            shard.weights.emplace_back(t, &source);
 +        }
 +        ++ml.n_created;
++        if (scale) {
++            w_scales.scale[tiers.front().*tier_weight] = ml.create_tensor(
++                hparams, &pimpl->cpu_buft_list, pimpl->dev_input.buft_list, pimpl->dev_output.buft_list, pimpl->dev_layer.at(tn.bid).buft_list,
++                tn_scale, {hparams.n_expert}, 0);
++        }
 +        return tiers.front().*tier_weight;
 +    }
 +
@@ -3204,7 +3224,7 @@ index 215b78a..9f2d41c 100644
          cur = build_attn(inp,
                      nullptr, nullptr,
 diff --git a/tests/test-llama-archs.cpp b/tests/test-llama-archs.cpp
-index 479b5d2..c358e84 100644
+index 479b5d2..bd61839 100644
 --- a/tests/test-llama-archs.cpp
 +++ b/tests/test-llama-archs.cpp
 @@ -15,7 +15,9 @@
@@ -3241,7 +3261,7 @@ index 479b5d2..c358e84 100644
      if (!encode) {
          ctx_params.n_ubatch = 64;
      }
-@@ -1188,6 +1192,140 @@ static double check_draft_rollback(llama_model * model, const std::vector<llama_
+@@ -1188,6 +1192,158 @@ static double check_draft_rollback(llama_model * model, const std::vector<llama_
      return nmse(ref, logits);
  }
  
@@ -3326,8 +3346,26 @@ index 479b5d2..c358e84 100644
 +        try {
 +            {
 +                gguf_context_ptr gguf_ctx = get_gguf_ctx(arch, true);
++                if (arch == LLM_ARCH_GEMMA4) {
++                    // the converted models have one scale per expert
++                    auto get_u32 = [&](enum llm_kv key) { return gguf_get_val_u32(gguf_ctx.get(), gguf_find_key(gguf_ctx.get(), llama_arch_kv_name(arch, key).c_str())); };
++                    for (uint32_t il = 0; il < get_u32(LLM_KV_BLOCK_COUNT); ++il) {
++                        ggml_tensor t = {};
++                        t.type = GGML_TYPE_F32;
++                        t.ne[0] = get_u32(LLM_KV_EXPERT_COUNT);
++                        t.ne[1] = t.ne[2] = t.ne[3] = 1;
++                        t.nb[0] = sizeof(float);
++                        t.nb[1] = t.nb[2] = t.nb[3] = t.ne[0] * t.nb[0];
++                        ggml_format_name(&t, "blk.%" PRIu32 ".ffn_down_exps.scale", il);
++                        gguf_add_tensor(gguf_ctx.get(), &t);
++                    }
++                }
 +                llama_model_ptr model = get_model(gguf_ctx.get(), nullptr, seed, stdev, {});
 +                llama_model_save_to_file(model.get(), path_model.c_str());
++                if (arch == LLM_ARCH_GEMMA4) {
++                    gguf_context_ptr saved(gguf_init_from_file(path_model.c_str(), { /*.no_alloc =*/ true, /*.ctx =*/ nullptr }));
++                    GGML_ASSERT(saved && gguf_find_tensor(saved.get(), "blk.0.ffn_down_exps.scale") >= 0);
++                }
 +            }
 +            if (!write_expert_placement(path_model, path_placement, arch, devs)) {
 +                status = "no expert tensors, skipped";
@@ -3382,7 +3420,7 @@ index 479b5d2..c358e84 100644
  static bool moe_mandatory(const llm_arch arch) {
      switch (arch) {
          case LLM_ARCH_FLINT:
-@@ -2053,6 +2191,7 @@ int main(int argc, char ** argv) {
+@@ -2053,6 +2209,7 @@ int main(int argc, char ** argv) {
      std::string out;
      const char * target_backend = nullptr;
      bool kv_shift = false;
@@ -3390,7 +3428,7 @@ index 479b5d2..c358e84 100644
  
      int verbosity = LOG_LEVEL_ERROR;
  
-@@ -2132,6 +2271,8 @@ int main(int argc, char ** argv) {
+@@ -2132,6 +2289,8 @@ int main(int argc, char ** argv) {
              }
          } else if (strcmp(argv[i], "--kv-shift") == 0) {
              kv_shift = true;
@@ -3399,7 +3437,7 @@ index 479b5d2..c358e84 100644
          } else {
              LOG_ERR("%s: unknown argument: %s\n", __func__, argv[i]);
              usage(argv);
-@@ -2153,6 +2294,9 @@ int main(int argc, char ** argv) {
+@@ -2153,6 +2312,9 @@ int main(int argc, char ** argv) {
          if (kv_shift) {
              return test_kv_shift(arch_filter, seed, stdev, verbosity);
          }

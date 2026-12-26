@@ -17,10 +17,25 @@ All with `-ctk q8_0 -ctv q8_0 -ctkd q8_0 -ctvd q8_0 --flash-attn on --parallel 1
 - **Default settings:** the free system memory fell to zero during the series, which makes it slower. Do not use this line to claim a gain.
 - **llama.cpp** is the engine of GartyMoE without any of its options, not a separate build.
 
+## Gemma 4 26B A4B
+
+Measured on 2026-12-26 with the engine of version 0.1.4, same method, Q8_0 file of Unsloth, context 262,144, no MTP (`gemma4` keeps it in a separate file, not supported).
+
+| Configuration | Series | ms per pass (median) | tokens/s |
+|---|---:|---|---|
+| GartyMoE | 3 | 19.0, 18.9, 19.6 | 51.8, 51.9, 50.2 |
+| llama.cpp, tuned by hand | 3 | 26.4, 26.5, 30.8 | 37.9, 37.6, 33.1 |
+
+The third series of llama.cpp is slower for an unknown reason; the README uses the median of the series. Tuned by hand: `--load-mode none -b 2048 -ub 32 -t 4 --fit-target 512`, the best of four settings tried for the generation.
+
+Reading a prompt of 16,384 tokens, one trial each: GartyMoE 404 t/s, llama.cpp 763 t/s with `-ub 512` and 128 t/s with `-ub 32`. The generation that follows: 46.8, 31.8 and 33.9 t/s. For a long new prompt and a short answer, llama.cpp with `-ub 512` is faster.
+
+Probabilities of the next token on 300 positions of five conversations, against llama.cpp with `-ub 32`: mean KL divergence 0.0013 for GartyMoE, 0.0014 for llama.cpp with `-ub 16` and 0.0012 with `-ub 512`. The same first token in 99.3 % of the positions for all three.
+
 ## Limits
 
-- One machine and one model. The gain depends on the GPUs, the PCIe links, the memory and the model.
-- Between two series of the same configuration, the speed varied by up to 9 %.
+- One machine and two models. The gain depends on the GPUs, the PCIe links, the memory and the model.
+- Between two series of the same configuration, the speed varied by up to 13 %.
 - Short prompts in a large reserved context. In a separate test, 450,000 tokens really filled gave 25 t/s, and reading them took 83 minutes.
 - GartyMoE does not generate the same text as llama.cpp here, because some experts move between GPU and processor, which round differently.
 - The placement was made from five general activities. A use that is very different from them can be slower.

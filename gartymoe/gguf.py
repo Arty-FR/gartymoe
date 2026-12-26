@@ -32,7 +32,7 @@ ENGINE_ARCHS = {
     "minicpm", "minicpm5_moe", "minimax-01", "minimax-m2", "minimax-m3", "mistral-large4", "mistral3", "mistral4", "muse-spark", "olmoe", "phimoe",
     "qwen2moe", "qwen35moe", "qwen3moe", "qwen3next", "qwen3vlmoe", "qwen4exp", "raon1", "rnd1", "smallthinker", "xing4_0", "zonos3"
 }
-MEASURED_ARCHS = {"qwen4exp"}  # speed and quality measured with a real model
+MEASURED_ARCHS = {"gemma4", "qwen4exp"}  # speed and quality measured with a real model
 
 
 class GGUFError(ValueError):
