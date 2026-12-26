@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.0.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
+> **Version expérimentale 0.1.1.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
 
 ## Ce que fait l'application
 
