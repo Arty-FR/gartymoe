@@ -589,6 +589,14 @@ class App:
         messagebox.showinfo("Configuration", tr("Ouvrez d'abord une configuration avec un modèle pris en charge.", "First open a configuration with a supported model."))
         return False
 
+    def settings(self) -> Config | None:
+        """Settings for a server: the ones chosen by the optimization, or the opened configuration. A model that was only picked has no context yet: the engine would take the largest one."""
+        config = self.start.measured() or self.config.copy()
+        if config.get("--fit") == "off" and not config.get("--ctx-size"):
+            messagebox.showinfo("Configuration", tr("Lancez d'abord l'optimisation dans l'onglet « Démarrer » : elle choisit un contexte qui tient dans la mémoire.", "Start the optimization in the \"Start\" tab first: it chooses a context that fits in the memory."))
+            return None
+        return config
+
     def import_prompts(self):
         path = filedialog.askopenfilename(filetypes=[("Prompts", "*.json *.txt *.md")])
         if path:
@@ -604,7 +612,9 @@ class App:
         rows = self.selected()
         if not self.ready() or not rows:
             return
-        config, model, tokens = self.config.copy(), self.model.to_dict(), self.tokens.get()
+        config, model, tokens = self.settings(), self.model.to_dict(), self.tokens.get()
+        if not config:
+            return
 
         def work():
             for part, suffix in (("train", ""), ("validation", "-validation")):
@@ -685,21 +695,22 @@ class App:
                 return
             self.set_plan(plan)
 
-    def planned_config(self) -> Config:
-        path = (self.folder / "actuel.placement").resolve()
-        self.plan.export_engine(path)
-        config = self.config.copy()
-        config.use_placement(engine_path(path), self.plan.devices)
+    def planned_config(self) -> Config | None:
+        config = self.settings()
+        if config:
+            path = (self.folder / "actuel.placement").resolve()
+            self.plan.export_engine(path)
+            config.use_placement(engine_path(path), self.plan.devices)
         return config
 
     def export_launcher(self):
         if not self.plan:
             messagebox.showinfo("Placement", tr("Calculez ou ouvrez d'abord un plan.", "First compute or open a plan."))
             return
-        path = filedialog.asksaveasfilename(defaultextension=".bat", filetypes=[("Windows", "*.bat"), ("Linux", "*.sh")])
+        config = self.settings()
+        path = config and filedialog.asksaveasfilename(defaultextension=".bat", filetypes=[("Windows", "*.bat"), ("Linux", "*.sh")])
         if not path:
             return
-        config = self.config.copy()
         placement = Path(path).with_suffix(".placement").resolve()
         self.plan.export_engine(placement)
         config.use_placement(engine_path(placement), self.plan.devices)
@@ -713,8 +724,11 @@ class App:
         if not self.plan:
             messagebox.showinfo(tr("Mesures", "Measurements"), tr("Calculez ou ouvrez d'abord un plan.", "First compute or open a plan."))
             return
+        planned = self.planned_config()
+        if not planned:
+            return
         prompts = [p for r in self.selected() for p in session.read_prompts(r["source"])["validation"]]
-        pairs = [(tr("configuration ouverte", "open configuration"), self.config.copy()), ("plan", self.planned_config())]
+        pairs = [(tr("configuration ouverte", "open configuration"), self.config.copy() if self.config.get("--ctx-size") else self.settings()), ("plan", planned)]
         repeat = self.repeat.get()
 
         def work():
@@ -744,16 +758,21 @@ class App:
         if self.live:
             self.stop_live()
         elif self.ready() and not self.task and self.server_closed():
-            config = self.planned_config() if self.plan else self.config.copy()
-            config.set("--host", "127.0.0.1")
+            config = self.planned_config() if self.plan else self.settings()
+            if not config:
+                return
+            host, env = self.start.access()
+            config.close_access()
+            config.set("--host", host)
+            config.env.update(env)
             trace = self.folder / "direct.bin"
             trace.unlink(missing_ok=True)
-            config.env["LLAMA_EXPERT_TRACE"] = engine_path(trace)
+            config.env.update({"LLAMA_EXPERT_TRACE": engine_path(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
             log = open(self.folder / "serveur.log", "wb")
             self.live = [start(config, log), log, trace, 0]
             self.counts[:] = 0
             self.live_button["text"] = tr("Arrêter le serveur", "Stop the server")
-            self.watch_server(int(config.get("--port", "8080")), own_window=False)
+            self.watch_server(int(config.get("--port", "8080")), False, *self.start.shared())
             self.status.set(tr(f"Serveur en cours de chargement, http://127.0.0.1:{config.get('--port', '8080')}", f"The server is loading, http://127.0.0.1:{config.get('--port', '8080')}"))
 
     def stop_live(self):
@@ -777,6 +796,9 @@ class App:
         if process.poll() is not None:
             code = process.returncode
             self.stop_live()
+            if b"out of memory" in (self.folder / "serveur.log").read_bytes():
+                messagebox.showerror(tr("Serveur", "Server"), tr("La mémoire des cartes graphiques ne suffit pas. Fermez les programmes qui les utilisent, ou choisissez un contexte plus petit sur le graphique.", "The graphics cards do not have enough memory. Close the programs that use them, or choose a smaller context on the chart."))
+                return
             messagebox.showerror(tr("Serveur", "Server"), tr(f"Le serveur s'est arrêté (code {code}). Voir {self.folder / 'serveur.log'}", f"The server stopped (code {code}). See {self.folder / 'serveur.log'}"))
             return
         if not trace.exists():

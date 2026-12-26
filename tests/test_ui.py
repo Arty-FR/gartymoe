@@ -178,6 +178,7 @@ class Window(unittest.TestCase):
         self.assertIs(tab.chosen, r)
         self.assertIsNotNone(app.plan)  # shown in the tab of the experts
         self.assertGreater(app.counts.sum(), 0)
+        self.observe(app, tab)
         with mock.patch("gartymoe.simple.autotune.open_launcher") as opened:
             tab.launch()
             text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
@@ -210,6 +211,38 @@ class Window(unittest.TestCase):
         self.assertEqual(list(tab.sessions_folder().iterdir()), [])
         self.assertEqual(self.errors, [])
         self.switch(app)
+
+    def observe(self, app, tab):
+        """The observed server gets the settings that were measured, and the same access as the other one."""
+        def run(process):
+            with mock.patch("gartymoe.ui.start", return_value=process) as started, mock.patch.object(app, "watch_server") as watched, mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+                app.toggle_live()
+            return (started.call_args[0][0] if started.called else None), watched
+        for saved in (True, False):  # with the settings kept since 0.1.2, then from the BAT alone
+            if not saved:
+                if autotune.LAUNCHER == ".sh":
+                    break
+                Path(tab.chosen.launcher).with_suffix(".config.json").unlink()
+            tab.lan.set(not saved)
+            tab.save_settings()
+            process = mock.Mock()
+            process.poll.return_value = None
+            config, watched = run(process)
+            self.assertEqual(config.get("--ctx-size"), str(tab.chosen.candidate.context))
+            self.assertEqual(config.get("--ubatch-size"), str(tab.chosen.candidate.ubatch))
+            self.assertIn("LLAMA_EXPERT_TRACE", config.env)
+            self.assertEqual((config.get("--host"), "LLAMA_API_KEY" in config.env), ("127.0.0.1", False) if saved else ("0.0.0.0", True))
+            self.assertEqual(bool(watched.call_args[0][2]), not saved)
+            (app.folder / "serveur.log").write_bytes(b"cudaMalloc failed: out of memory")
+            process.poll.return_value = 1
+            app.read_live()
+            self.assertIn("mémoire des cartes", self.errors.pop()[1])
+            self.assertIsNone(app.live)
+        tab.lan.set(False)
+        chosen, tab.chosen = tab.chosen, None
+        self.assertIsNone(run(mock.Mock())[0])  # a model that was only picked: explained, not started
+        self.assertIn("optimisation", self.errors.pop()[1])
+        tab.chosen = chosen
 
     def access(self, app, tab):
         """This PC only, then the local network: the launcher, the key and what the window shows."""

@@ -328,6 +328,7 @@ class Tuner:
                 break
             launcher = self.folder / f"{c.key()}{LAUNCHER}"
             launcher.write_text(k.to_shell() if LAUNCHER == ".sh" else k.to_bat(), encoding="utf-8", newline="")
+            k.save(launcher.with_suffix(".config.json"))
             log = launcher.with_suffix(".log")
             self.progress(tr(f"{c.context} tokens, microlot {c.ubatch}, MTP {c.draft}, {c.threads} fils : mesure en cours", f"{c.context} tokens, micro-batch {c.ubatch}, MTP {c.draft}, {c.threads} threads: measuring"))
             r = Result(c, "ok", experts_mib=stats["experts_mib"], layers_used=stats["layers_used_per_pass"], launcher=str(launcher))

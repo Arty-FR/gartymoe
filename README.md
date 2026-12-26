@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.2.** Windows only for now. Speed was measured on one machine with one model.
+> **Experimental, version 0.1.3.** Windows only for now. Speed was measured on one machine with one model.
 
 ## What it does
 

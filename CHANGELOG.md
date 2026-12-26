@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.2] - unreleased
+## [0.1.3] - unreleased
 
 ### Added
 - "Who can use the server": this PC only, as before, or the local network, for an agent on another machine. On the network the server asks for a key, made by the application and kept for the next starts. The window shows the address and the key.
@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ### Changed
 - The server gives a short name of the model to other programs instead of the path of its file.
 - The addresses and keys of an opened launcher are no longer used: the choice in the window decides.
+
+### Fixed
+- "Start the server and observe" and the tools of the other tabs did not use the context and the settings chosen by the optimization: the engine reserved the largest context of the model and stopped for lack of memory. The observed server also follows the choice of who can use it.
+- When the graphics cards do not have enough memory, the message says so.
 
 ## [0.1.1] - 2026-12-26
 

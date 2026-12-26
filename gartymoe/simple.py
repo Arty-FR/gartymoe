@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import autotune, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
+from .config import Config
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model, short_name
 from .i18n import SETTINGS, number, thousands, tr
@@ -338,14 +339,27 @@ class StartTab:
         self.lan_frame.pack(side="left")
         self.lan_note.pack(anchor="w", pady=(0, 8), after=self.network_row)
 
-    def write(self, path) -> Path:
-        """Launcher of the chosen configuration, with the access and the learning chosen here."""
-        config, env = self.app.config, dict(self.recording() or {})
+    def measured(self) -> Config | None:
+        """Every setting of the chosen configuration, as it was measured."""
+        if not self.chosen or not self.chosen.launcher:
+            return None
+        launcher = Path(self.chosen.launcher)
+        saved = launcher.with_suffix(".config.json")
+        return Config.load(saved if saved.is_file() or launcher.suffix == ".sh" else launcher)  # up to 0.1.1 only the BAT was kept
+
+    def access(self) -> tuple[str, dict[str, str]]:
+        """(address to listen on, variables of the server) for the access chosen here."""
+        config, env = self.app.config, {}
         if not config.get("--alias") and not config.get("-a"):
             env["LLAMA_ARG_ALIAS"] = short_name(self.app.model.path)
         if self.lan.get():
             env["LLAMA_API_KEY"] = self.settings["key"]
-        return autotune.write_launcher(self.chosen, path, env, "0.0.0.0" if self.lan.get() else "127.0.0.1")
+        return "0.0.0.0" if self.lan.get() else "127.0.0.1", env
+
+    def write(self, path) -> Path:
+        """Launcher of the chosen configuration, with the access and the learning chosen here."""
+        host, env = self.access()
+        return autotune.write_launcher(self.chosen, path, {**(self.recording() or {}), **env}, host)
 
     # sessions of the user
 
