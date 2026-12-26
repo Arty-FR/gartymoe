@@ -2,6 +2,7 @@
  "format": "moe-prompts",
  "version": 1,
  "name": "Raisonnement et mathématiques",
+ "name_en": "Reasoning and mathematics",
  "n_predict": 384,
  "train": [
   "Démontre que la somme des n premiers cubes vaut le carré de la somme des n premiers entiers, puis donne une preuve géométrique.",

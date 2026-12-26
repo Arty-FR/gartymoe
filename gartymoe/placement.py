@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from .activity import DECODE, Activity
+from .i18n import tr
 
 FORMAT, VERSION = "moe-plan", 1
 # measured on one machine, only a starting point: fixed_ms, expert_ms
@@ -45,17 +46,17 @@ class Plan:
         try:
             d = json.loads(Path(path).read_text(encoding="utf-8"))
             if d["format"] != FORMAT or d["version"] != VERSION:
-                raise PlacementError(f"{path} : plan de version inconnue")
+                raise PlacementError(tr(f"{path} : plan de version inconnue", f"{path}: plan of an unknown version"))
             plan = cls(d["model"], d["devices"], np.array(d["layers"], np.int16), d["meta"])
         except (OSError, KeyError, TypeError, json.JSONDecodeError) as e:
-            raise PlacementError(f"{path} : plan illisible ({e})") from e
+            raise PlacementError(tr(f"{path} : plan illisible ({e})", f"{path}: unreadable plan ({e})")) from e
         plan.check()
         return plan
 
     def check(self) -> None:
         shape = (self.model["n_layer"] - self.model["n_auxiliary"], self.model["n_expert"])
         if self.device.shape != shape or self.device.min() < 0 or self.device.max() >= len(self.devices):
-            raise PlacementError("plan incoherent avec le modele")
+            raise PlacementError(tr("plan incoherent avec le modele", "the plan does not match the model"))
 
     def export_engine(self, path: str | Path) -> None:
         """File read by the engine through LLAMA_EXPERT_PLACEMENT."""
@@ -69,7 +70,7 @@ def read_legacy_tiers(path: str | Path, model: dict, split: list[int], devices: 
     """CSV layer,expert,rank,tier,count with a fixed number of experts per tier."""
     n_layer, n_expert = model["n_layer"] - model["n_auxiliary"], model["n_expert"]
     if len(split) != len(devices) or sum(split) != n_expert:
-        raise PlacementError("la repartition doit donner un nombre d'experts par peripherique")
+        raise PlacementError(tr("la repartition doit donner un nombre d'experts par peripherique", "the split must give a number of experts for each device"))
     device = np.full((n_layer, n_expert), -1, np.int16)
     limits = np.cumsum(split)
     with open(path, newline="", encoding="utf-8-sig") as f:
@@ -78,7 +79,7 @@ def read_legacy_tiers(path: str | Path, model: dict, split: list[int], devices: 
             if il < n_layer:
                 device[il, expert] = int(np.searchsorted(limits, rank))
     if (device < 0).any():
-        raise PlacementError(f"{path} : experts manquants")
+        raise PlacementError(tr(f"{path} : experts manquants", f"{path}: missing experts"))
     return Plan(model, devices, device, {"source": "legacy-csv", "split": split})
 
 
@@ -121,7 +122,7 @@ def optimize(activity: Activity, expert_bytes: np.ndarray, targets: list[Target]
     if usage is None:
         usage = activity.usage()
     if len(usage) == 0:
-        raise PlacementError("aucune passe de generation dans le profil")
+        raise PlacementError(tr("aucune passe de generation dans le profil", "no generation pass in the profile"))
     if len(usage) > max_passes:
         usage = usage[np.sort(np.random.default_rng(seed).choice(len(usage), max_passes, replace=False))]
     n_pass, n_layer, n_expert = usage.shape
@@ -129,7 +130,7 @@ def optimize(activity: Activity, expert_bytes: np.ndarray, targets: list[Target]
     device = np.full((n_layer, n_expert), slow, np.int16)
     free = np.array([t.budget_mib * 2**20 for t in targets])
     if expert_bytes.sum() * n_expert > free.sum():
-        raise PlacementError(f"il manque {(expert_bytes.sum() * n_expert - free.sum()) / 2**20:.0f} Mio pour placer tous les experts")
+        raise PlacementError(tr(f"il manque {(expert_bytes.sum() * n_expert - free.sum()) / 2**20:.0f} Mio pour placer tous les experts", f"{(expert_bytes.sum() * n_expert - free.sum()) / 2**20:.0f} MiB missing to place all the experts"))
     freq = activity.counts[DECODE] + activity.counts[1 - DECODE] * 0.01
     freq = freq / max(1.0, freq.sum())
     use = [usage[:, il].astype(np.float32) for il in range(n_layer)]
@@ -174,7 +175,7 @@ def optimize(activity: Activity, expert_bytes: np.ndarray, targets: list[Target]
             if b:
                 heapq.heappush(heap, (-b[0], il, b[1]))
     if (device == slow).astype(np.float64).sum(1) @ expert_bytes > targets[slow].budget_mib * 2**20:
-        raise PlacementError(f"{targets[slow].id} ne peut pas recevoir les experts restants")
+        raise PlacementError(tr(f"{targets[slow].id} ne peut pas recevoir les experts restants", f"{targets[slow].id} cannot hold the remaining experts"))
     return device
 
 

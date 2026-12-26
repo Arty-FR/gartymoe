@@ -172,7 +172,8 @@ def main() -> int:
             f.write(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(v).as_posix()}\n")
     shutil.copyfile(work / "GartyMoE.exe", top / "GartyMoE.exe")
     (top / "current.txt").write_text(version + "\n", encoding="ascii")
-    shutil.copyfile(HERE / "LISEZMOI.txt", top / "LISEZMOI.txt")
+    for name in ("README.txt", "LISEZMOI.txt"):
+        shutil.copyfile(HERE / name, top / name)
     (top / "gartymoe.cmd").write_text('@echo off\r\nsetlocal\r\nset /p V=<"%~dp0current.txt"\r\n"%~dp0versions\\%V%\\runtime\\gartymoe-cli.exe" -m gartymoe %*\r\n', encoding="ascii", newline="")
     print(f"{sum(p.stat().st_size for p in top.rglob('*') if p.is_file()) / 2**20:.0f} Mio, {len(files)} fichiers dans {top}")
     if not args.no_zip:

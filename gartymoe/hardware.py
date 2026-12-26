@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .i18n import tr
 from .system import FLAGS, nvidia_driver, why_engine_failed, why_no_gpu
 
 _DEVICE = re.compile(r"^\s+(\S+): (.+) \((\d+) MiB, (\d+) MiB free\)\s*$")
@@ -80,7 +81,7 @@ def attach_nvidia(devices: list[Device], rows: list[dict]) -> None:
         if len(same) == 1:
             d.uuid, d.pci, d.link = same[0]["uuid"], same[0]["pci"], same[0]["link"]
         elif same:
-            d.note = "plusieurs GPU identiques : identifiant materiel indetermine"
+            d.note = tr("plusieurs GPU identiques : identifiant materiel indetermine", "several identical GPUs: the hardware identifier is unknown")
 
 
 def cpu_name() -> str:

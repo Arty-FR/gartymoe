@@ -2,6 +2,7 @@
  "format": "moe-prompts",
  "version": 1,
  "name": "Développement d'applications",
+ "name_en": "Application development",
  "n_predict": 384,
  "train": [
   "Écris une API REST en Python avec FastAPI pour gérer des tâches : modèles, pagination, authentification par jeton et tests pytest.",

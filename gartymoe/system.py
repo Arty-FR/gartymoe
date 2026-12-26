@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .i18n import tr
+
 MIN_DRIVER = 580  # first NVIDIA driver branch for CUDA 13
 WINDOWS = os.name == "nt"
 FLAGS = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
@@ -37,7 +39,7 @@ def engine_path(path: str | Path) -> str:
         try:
             str(short).encode("mbcs", "strict")
         except UnicodeEncodeError:
-            raise OSError(f"le moteur ne sait pas lire ce dossier, choisissez-en un sans caractères spéciaux : {path.parent}") from None
+            raise OSError(tr(f"le moteur ne sait pas lire ce dossier, choisissez-en un sans caractères spéciaux : {path.parent}", f"the engine cannot read this folder, choose one without special characters: {path.parent}")) from None
         return str(short)
 
 
@@ -73,20 +75,21 @@ def has_avx2() -> bool:
 def why_no_gpu(driver: str | None) -> str:
     """For the user, when the engine finds no GPU."""
     if driver is None:
-        return ("Aucun pilote NVIDIA trouvé. GartyMoE a besoin d'une carte NVIDIA GeForce GTX 16, RTX 20 ou plus récente, "
-                f"avec le pilote {MIN_DRIVER} ou plus récent (à télécharger sur nvidia.com).")
+        return (tr("Aucun pilote NVIDIA trouvé. GartyMoE a besoin d'une carte NVIDIA GeForce GTX 16, RTX 20 ou plus récente, "
+                f"avec le pilote {MIN_DRIVER} ou plus récent (à télécharger sur nvidia.com).", "No NVIDIA driver found. GartyMoE needs an NVIDIA GeForce GTX 16, RTX 20 or newer, "
+                f"with driver {MIN_DRIVER} or newer (download it from nvidia.com)."))
     if int(driver.split(".")[0]) < MIN_DRIVER:
-        return f"Le pilote NVIDIA {driver} est trop ancien. Installez la version {MIN_DRIVER} ou une plus récente depuis nvidia.com, puis redémarrez le PC."
-    return "Le pilote NVIDIA est présent, mais aucune carte compatible n'a été trouvée. Il faut une GeForce GTX 16, RTX 20 ou plus récente."
+        return tr(f"Le pilote NVIDIA {driver} est trop ancien. Installez la version {MIN_DRIVER} ou une plus récente depuis nvidia.com, puis redémarrez le PC.", f"The NVIDIA driver {driver} is too old. Install version {MIN_DRIVER} or a newer one from nvidia.com, then restart the PC.")
+    return tr("Le pilote NVIDIA est présent, mais aucune carte compatible n'a été trouvée. Il faut une GeForce GTX 16, RTX 20 ou plus récente.", "The NVIDIA driver is present, but no compatible card was found. A GeForce GTX 16, RTX 20 or newer is needed.")
 
 
 def why_engine_failed(code: int | None) -> str:
     """For the user, when the engine does not even start. Windows gives the reason in the exit code."""
     if not has_avx2():
-        return "Le processeur ne gère pas AVX2, nécessaire au moteur (processeurs d'environ 2013 et après)."
+        return tr("Le processeur ne gère pas AVX2, nécessaire au moteur (processeurs d'environ 2013 et après).", "The processor does not support AVX2, which the engine needs (processors from about 2013 and later).")
     code = None if code is None else code & 0xFFFFFFFF
     if code == 0xC0000135:
-        return "Il manque un fichier du moteur, peut-être retiré par l'antivirus. Extrayez de nouveau GartyMoE en entier."
+        return tr("Il manque un fichier du moteur, peut-être retiré par l'antivirus. Extrayez de nouveau GartyMoE en entier.", "A file of the engine is missing, perhaps removed by the antivirus. Extract all of GartyMoE again.")
     if code == 0xC000001D or code == (-4 & 0xFFFFFFFF):
-        return "Le moteur utilise une instruction que ce processeur ne connaît pas."
-    return "Le moteur ne démarre pas" + ("." if code is None else f" (code {code:#x}).")
+        return tr("Le moteur utilise une instruction que ce processeur ne connaît pas.", "The engine uses an instruction that this processor does not know.")
+    return tr("Le moteur ne démarre pas", "The engine does not start") + ("." if code is None else f" (code {code:#x}).")

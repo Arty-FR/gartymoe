@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .i18n import tr
 from .system import FLAGS
 
 # options of llama-server that the tool does not know, with their number of values
@@ -46,7 +47,7 @@ def estimate(config: Config, timeout: float = 120) -> dict[str, Usage]:
             args.append(a)
     exe = tool_path(config.server)
     if not exe.is_file():
-        raise MemoryError_(f"outil absent : {exe}")
+        raise MemoryError_(tr(f"outil absent : {exe}", f"missing tool: {exe}"))
     r = subprocess.run([str(exe), *args, "--fit-print", "on"], env={**os.environ, **config.env}, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, creationflags=FLAGS)
     out = {}
     for line in r.stdout.decode("utf-8", "replace").splitlines():
@@ -57,5 +58,5 @@ def estimate(config: Config, timeout: float = 120) -> dict[str, Usage]:
             out[name] = Usage(old.model + u.model, old.context + u.context, old.compute + u.compute)
     if r.returncode or not out:
         errors = [x for x in r.stderr.decode("utf-8", "replace").splitlines() if " E " in x or "error" in x.lower()]
-        raise MemoryError_("estimation impossible : " + (errors[0] if errors else f"code {r.returncode}"))
+        raise MemoryError_(tr("estimation impossible : ", "the estimate failed: ") + (errors[0] if errors else f"code {r.returncode}"))
     return out

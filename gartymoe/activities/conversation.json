@@ -2,6 +2,7 @@
  "format": "moe-prompts",
  "version": 1,
  "name": "Conversation générale",
+ "name_en": "General conversation",
  "n_predict": 384,
  "train": [
   "Explique la différence entre météo et climat à un enfant de dix ans, avec une comparaison du quotidien.",

@@ -14,6 +14,8 @@ Le routeur, la quantification, le contexte et le nombre d'experts par token ne s
 2. GartyMoE calcule la mémoire, relève les experts utilisés, puis lance le serveur avec quelques réglages et les mesure.
 3. Un graphique montre les meilleurs compromis. Un clic lance le serveur, avec une API compatible OpenAI et la page web de llama.cpp, ou enregistre un fichier `.bat`.
 
+L'interface est en français ou en anglais : elle suit la langue du système, et un bouton permet d'en changer.
+
 L'application peut aussi apprendre de vos propres sessions, uniquement sur votre machine et seulement si vous le demandez.
 
 ## Résultats

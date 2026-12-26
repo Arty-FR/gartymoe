@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from .activity import DECODE, Activity, ActivityError, merge, read_trace
+from .i18n import tr
 from .placement import Target, build_plan, evaluate
 from .system import engine_path
 
@@ -53,7 +54,7 @@ def gather(folder: Path, model: dict, progress=print) -> int:
         try:
             a = read_trace(trace, model, max_passes=2000, meta={"name": "session", "every": EVERY})
         except ActivityError as e:  # empty, or cut before the first pass
-            progress(f"session {trace.stem} ignoree : {e}")
+            progress(tr(f"session {trace.stem} ignoree : {e}", f"session {trace.stem} ignored: {e}"))
             a = None
         try:
             trace.unlink()

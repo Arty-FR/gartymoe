@@ -10,6 +10,7 @@ import numpy as np
 from . import session
 from .activity import DECODE, Activity, read_trace
 from .config import Config
+from .i18n import tr
 from .placement import Target, evaluate, optimize
 from .system import engine_path
 
@@ -21,7 +22,7 @@ def load(name: str | Path) -> dict:
     path = STUDIES / f"{name}.json" if (STUDIES / f"{name}.json").is_file() else Path(name)
     d = json.loads(path.read_text(encoding="utf-8"))
     if d.get("format") != "moe-study" or d.get("version") != 1:
-        raise session.SessionError(f"{path} : etude de version inconnue")
+        raise session.SessionError(tr(f"{path} : etude de version inconnue", f"{path}: study of an unknown version"))
     return d
 
 
@@ -39,7 +40,7 @@ def record(config: Config, model: dict, study: dict, folder: str | Path, n_predi
             r = session.generate(port, item["prompt"], n_predict or study["n_predict"])
             t = r["timings"]
             rows.append({**item, "answer": r["content"], "prompt_n": t["prompt_n"], "predicted_n": t["predicted_n"], "tokens_per_second": t["predicted_per_second"]})
-            progress(f"[{i + 1}/{len(study['items'])}] {' '.join(str(item[f]) for f in study['factors'])} : {t['predicted_n']} tokens")
+            progress(f"[{i + 1}/{len(study['items'])}] {' '.join(str(item[f]) for f in study['factors'])}: {t['predicted_n']} tokens")
         time.sleep(1.5)  # the trace is flushed every second
         session._post(port, "/completion", {"prompt": "a", "n_predict": 1, "cache_prompt": False})
     activity = read_trace(trace, model, max_passes=200000)
@@ -47,7 +48,7 @@ def record(config: Config, model: dict, study: dict, folder: str | Path, n_predi
     keep = activity.group < len(rows)
     activity = Activity(model, activity.request_counts(0, len(rows)), activity.used[keep], activity.phase[keep], activity.tokens[keep], activity.group[keep], {"source": "study", "name": study["name"]})
     if len(np.unique(activity.group)) != len(rows):
-        raise session.SessionError(f"{len(np.unique(activity.group))} requetes dans la trace au lieu de {len(rows)}")
+        raise session.SessionError(tr(f"{len(np.unique(activity.group))} requetes dans la trace au lieu de {len(rows)}", f"{len(np.unique(activity.group))} requests in the trace instead of {len(rows)}"))
     activity.save(folder / f"{study['name']}.npz")
     (folder / f"{study['name']}-etude.json").write_text(json.dumps({**study, "items": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
 

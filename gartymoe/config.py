@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .gguf import GGUFError, first_part, split_files
+from .i18n import tr
 
 ENV_PREFIXES = ("LLAMA_", "GGML_", "CUDA_")
 PLACEMENT_ENV = ("LLAMA_EXPERT_TIERS", "LLAMA_EXPERT_TIER_SPLIT", "LLAMA_EXPERT_TIER2_RPC", "LLAMA_EXPERT_TIER2_CPU", "LLAMA_EXPERT_RPC_CACHE_MIB",
@@ -89,12 +90,12 @@ class Config:
     def problems(self) -> list[str]:
         out = []
         if not Path(self.server).is_file():
-            out.append(f"executable introuvable : {self.server}")
+            out.append(tr(f"executable introuvable : {self.server}", f"program not found: {self.server}"))
         model = self.get("-m")
         if not model:
-            out.append("aucun modele (-m)")
+            out.append(tr("aucun modele (-m)", "no model (-m)"))
         elif not Path(model).is_file():
-            out.append(f"modele introuvable : {model}")
+            out.append(tr(f"modele introuvable : {model}", f"model not found: {model}"))
         else:
             try:
                 split_files(Path(model))
@@ -102,14 +103,14 @@ class Config:
                 out.append(str(e))
         devices, split = self.get("--device"), self.get("--tensor-split")
         if devices and split and len(devices.split(",")) != len(split.split(",")):
-            out.append("--device et --tensor-split n'ont pas le meme nombre de valeurs")
+            out.append(tr("--device et --tensor-split n'ont pas le meme nombre de valeurs", "--device and --tensor-split do not have the same number of values"))
         if "RPC" in devices and not self.get("--rpc"):
-            out.append("un peripherique RPC est demande sans --rpc")
+            out.append(tr("un peripherique RPC est demande sans --rpc", "an RPC device is asked for without --rpc"))
         for name in ("LLAMA_EXPERT_PLACEMENT", "LLAMA_EXPERT_TIERS"):
             if self.env.get(name) and not Path(self.env[name]).is_file():
-                out.append(f"{name} : fichier introuvable : {self.env[name]}")
+                out.append(tr(f"{name} : fichier introuvable : {self.env[name]}", f"{name}: file not found: {self.env[name]}"))
         if self.get("--host") == "0.0.0.0":
-            out.append("le serveur est ouvert a tout le reseau (--host 0.0.0.0)")
+            out.append(tr("le serveur est ouvert a tout le reseau (--host 0.0.0.0)", "the server is open to the whole network (--host 0.0.0.0)"))
         return out
 
     def save(self, path: str | Path) -> None:
@@ -122,7 +123,7 @@ class Config:
             return read_bat(path).use_first_part()
         d = json.loads(path.read_text(encoding="utf-8"))
         if d.get("format") != "moe-config" or d.get("version") != 1:
-            raise ConfigError(f"{path} : configuration de version inconnue")
+            raise ConfigError(tr(f"{path} : configuration de version inconnue", f"{path}: configuration of an unknown version"))
         return cls(d["server"], d["args"], d["env"], d["cwd"]).use_first_part()
 
     def to_bat(self) -> str:
@@ -188,10 +189,10 @@ def read_bat(path: str | Path) -> Config:
         words = _split(expand(line.lstrip("@")))
         if words and re.search(r"llama-server(\.exe)?$", words[0], re.I):
             if command:
-                raise ConfigError(f"{path} : plusieurs lancements de llama-server")
+                raise ConfigError(tr(f"{path} : plusieurs lancements de llama-server", f"{path}: llama-server is started several times"))
             command = words
     if not command:
-        raise ConfigError(f"{path} : aucun lancement de llama-server")
+        raise ConfigError(tr(f"{path} : aucun lancement de llama-server", f"{path}: llama-server is not started"))
     server = command[0] if os.path.isabs(command[0]) or not cwd else os.path.join(cwd, command[0])
     return Config(server, command[1:], {k: v for k, v in env.items() if k.upper().startswith(ENV_PREFIXES)}, cwd)
 

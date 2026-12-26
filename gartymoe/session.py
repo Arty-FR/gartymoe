@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .activity import Activity, merge, read_trace
 from .config import Config, start
+from .i18n import tr
 from .system import engine_path
 
 ACTIVITIES = Path(__file__).with_name("activities")
@@ -30,11 +31,16 @@ def read_prompts(name: str | Path) -> dict:
     if path.suffix.lower() == ".json":
         d = json.loads(text)
         if d.get("format") != "moe-prompts" or d.get("version") != 1:
-            raise SessionError(f"{path} : fichier de prompts de version inconnue")
+            raise SessionError(tr(f"{path} : fichier de prompts de version inconnue", f"{path}: file of prompts of an unknown version"))
         return d
     prompts = [p.strip() for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
     # one prompt out of five is kept to check the placement
     return {"name": path.stem, "n_predict": 384, "train": [p for i, p in enumerate(prompts) if i % 5 != 4], "validation": prompts[4::5]}
+
+
+def display_name(prompts: dict) -> str:
+    """"name" identifies the activity in the profiles and does not depend on the language."""
+    return tr(prompts["name"], prompts.get("name_en", prompts["name"]))
 
 
 def _post(port: int, route: str, body: dict, timeout: float = 3600) -> dict:
@@ -52,16 +58,16 @@ def server(config: Config, log_path: str | Path, timeout: float = 600):
     config.set("--port", str(port))
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", port)) == 0:
-            raise SessionError(f"le port {port} est deja utilise")
+            raise SessionError(tr(f"le port {port} est deja utilise", f"port {port} is already in use"))
     with open(log_path, "wb") as log:
         process = start(config, log)
         try:
             t0 = time.monotonic()
             while True:
                 if process.poll() is not None:
-                    raise SessionError(f"le serveur s'est arrete (code {process.returncode}), voir {log_path}")
+                    raise SessionError(tr(f"le serveur s'est arrete (code {process.returncode}), voir {log_path}", f"the server stopped (code {process.returncode}), see {log_path}"))
                 if time.monotonic() - t0 > timeout:
-                    raise SessionError(f"le serveur n'est pas pret apres {timeout:.0f} s, voir {log_path}")
+                    raise SessionError(tr(f"le serveur n'est pas pret apres {timeout:.0f} s, voir {log_path}", f"the server is not ready after {timeout:.0f} s, see {log_path}"))
                 with contextlib.suppress(OSError):
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
                         if r.status == 200:
@@ -95,9 +101,9 @@ def collect(config: Config, model: dict, activities: list[tuple[str, float]], lo
                 r = generate(port, prompt, n_predict or s.get("n_predict", 384), temperature=0.6, seed=1000 + done)
                 done += 1
                 if not trace.exists():
-                    raise SessionError(f"le moteur n'ecrit pas la trace des experts, voir {log_path}")
+                    raise SessionError(tr(f"le moteur n'ecrit pas la trace des experts, voir {log_path}", f"the engine does not write the trace of the experts, see {log_path}"))
                 t = r["timings"]
-                progress(f"[{done}/{total}] {s['name']} : {t['predicted_n']} tokens, {t['predicted_per_second']:.1f} t/s (profilage actif)")
+                progress(tr(f"[{done}/{total}] {display_name(s)} : {t['predicted_n']} tokens, {t['predicted_per_second']:.1f} t/s (profilage actif)", f"[{done}/{total}] {display_name(s)}: {t['predicted_n']} tokens, {t['predicted_per_second']:.1f} t/s (profiling on)"))
             bounds.append((s["name"], first, done))
         time.sleep(1.5)  # the trace is flushed every second
         _post(port, "/completion", {"prompt": "a", "n_predict": 1, "cache_prompt": False})
@@ -107,7 +113,7 @@ def collect(config: Config, model: dict, activities: list[tuple[str, float]], lo
     for name, first, last in bounds:
         keep = (whole.group >= first) & (whole.group < last)
         if not keep.any():
-            raise SessionError(f"aucune passe enregistree pour {name}")
+            raise SessionError(tr(f"aucune passe enregistree pour {name}", f"no pass recorded for {name}"))
         used, phase = whole.used[keep], whole.phase[keep]
         out[name] = Activity(model, whole.request_counts(first, last), used, phase, whole.tokens[keep], whole.group[keep] - first,
                              {"source": "trace", "name": name, "part": part, "requests": last - first, "passes": int(keep.sum())})

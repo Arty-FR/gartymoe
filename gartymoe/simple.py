@@ -12,19 +12,23 @@ from . import autotune, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model
+from .i18n import SETTINGS, number, thousands, tr
 from .placement import Plan, PlacementError
 from .system import default_server
 
 INK, MUTED, GRID, SURFACE, BLUE, GRAY, RED = "#191919", "#666666", "#e6e6e6", "#ffffff", "#257de0", "#a6a6a6", "#c62f2f"
-STATUS = {"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}
+
+
+def status(r: Result) -> str:
+    return tr({"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}.get(r.status, r.status), {"memory": "not enough memory", "crash": "server stopped", "unstable": "unstable results"}.get(r.status, r.status))
+
+
+def level_name(key: str) -> str:
+    return tr({"rapide": "rapide", "approfondi": "approfondi", "exhaustif": "exhaustif"}[key], {"rapide": "quick", "approfondi": "thorough", "exhaustif": "exhaustive"}[key])
 
 
 def tokens(n: int) -> str:
     return "1M" if n == 1 << 20 else f"{n / 1024:.0f}K"
-
-
-def number(x: float, digits: int = 1) -> str:
-    return f"{x:.{digits}f}".replace(".", ",")
 
 
 class Chart(tk.Canvas):
@@ -63,7 +67,7 @@ class Chart(tk.Canvas):
         self.delete("all")
         self.points = []
         if not self.results:
-            self.create_text(max(self.winfo_width(), 200) / 2, max(self.winfo_height(), 150) / 2, fill=MUTED, text="Les configurations mesurées apparaîtront ici.")
+            self.create_text(max(self.winfo_width(), 200) / 2, max(self.winfo_height(), 150) / 2, fill=MUTED, text=tr("Les configurations mesurées apparaîtront ici.", "The measured configurations will appear here."))
             return
         x, y, ticks, w, h = self.scales()
         for v in ticks:
@@ -74,8 +78,8 @@ class Chart(tk.Canvas):
             if x(n) - last >= 40:
                 self.create_text(x(n), h - self.BOTTOM + 14, text=tokens(n), fill=MUTED)
                 last = x(n)
-        self.create_text(self.LEFT - 8, 12, text="Tokens par seconde", anchor="w", fill=MUTED)
-        self.create_text(w - self.RIGHT, h - 10, text="Contexte (tokens)", anchor="e", fill=MUTED)
+        self.create_text(self.LEFT - 8, 12, text=tr("Tokens par seconde", "Tokens per second"), anchor="w", fill=MUTED)
+        self.create_text(w - self.RIGHT, h - 10, text=tr("Contexte (tokens)", "Context (tokens)"), anchor="e", fill=MUTED)
         front = pareto(self.results)
         others = [r for r in self.results if r.ok and r not in front]
         failed = [r for r in self.results if not r.ok]
@@ -89,7 +93,7 @@ class Chart(tk.Canvas):
             self.create_text(x(r.candidate.context), y(0) - 9, text="✕", fill=RED, font=("TkDefaultFont", 11, "bold"))
         self.points = [(x(r.candidate.context), y(r.speed) if r.ok else y(0) - 9, r) for r in others + front + failed]
         right = w - self.RIGHT
-        for show, mark, color, text in ((failed, "✕", RED, "Rejeté"), (others, "●", GRAY, "Autre essai"), (front, "●", BLUE, "Meilleur compromis")):
+        for show, mark, color, text in ((failed, "✕", RED, tr("Rejeté", "Rejected")), (others, "●", GRAY, tr("Autre essai", "Other trial")), (front, "●", BLUE, tr("Meilleur compromis", "Best compromise"))):
             if show:
                 label = self.create_text(right, 12, text=text, anchor="e", fill=INK)
                 left = self.bbox(label)[0]
@@ -113,8 +117,8 @@ class Chart(tk.Canvas):
         if not near:
             return
         r = near[2]
-        head = f"{number(r.speed)} tokens/s" if r.ok else "Rejeté : " + STATUS.get(r.status, r.status)
-        rest = [f"contexte {r.candidate.context:,} tokens".replace(",", " ")] + describe(r)
+        head = f"{number(r.speed)} tokens/s" if r.ok else tr("Rejeté : ", "Rejected: ") + status(r)
+        rest = [tr(f"contexte {thousands(r.candidate.context)} tokens", f"context {thousands(r.candidate.context)} tokens")] + describe(r)
         side = "e" if near[0] > self.winfo_width() / 2 else "w"
         px = near[0] + (-20 if side == "e" else 20)
         a = self.create_text(px, near[1] + 6, text=head, anchor="n" + side, fill=INK, font=("TkDefaultFont", 10, "bold"), tags="tip")
@@ -133,10 +137,10 @@ class Chart(tk.Canvas):
 
 
 def describe(r: Result) -> list[str]:
-    out = []
+    out, memory = [], tr("mémoire vive", "system memory")
     if r.experts_mib:
-        out.append("experts : " + ", ".join(f"{'mémoire vive' if k == 'CPU' else k} {number(v / 1024)} Gio" for k, v in r.experts_mib.items()))
-    out.append(f"microlot {r.candidate.ubatch}, MTP {r.candidate.draft or 'non'}, {r.candidate.threads} fils")
+        out.append(tr("experts : ", "experts: ") + ", ".join(tr(f"{memory if k == 'CPU' else k} {number(v / 1024)} Gio", f"{memory if k == 'CPU' else k} {number(v / 1024)} GiB") for k, v in r.experts_mib.items()))
+    out.append(tr(f"microlot {r.candidate.ubatch}, MTP {r.candidate.draft or 'non'}, {r.candidate.threads} fils", f"micro-batch {r.candidate.ubatch}, MTP {r.candidate.draft or 'no'}, {r.candidate.threads} threads"))
     return out
 
 
@@ -145,7 +149,7 @@ class StartTab:
         self.app = app
         self.results: list[Result] = []
         self.chosen: Result | None = None
-        self.settings_path = app.folder / "reglages.json"
+        self.settings_path = app.folder / SETTINGS
         try:
             self.settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -166,70 +170,91 @@ class StartTab:
             w.pack(side="left")
             ttk.Label(row, text=unit).pack(side="left", padx=4)
 
-        title("1. Modèle")
-        self.model_text = tk.StringVar(value="Choisissez un fichier GGUF. Pour un modèle en plusieurs parties,\nn'importe laquelle convient.")
-        ttk.Button(left, text="Choisir le modèle...", command=self.pick_model).pack(anchor="w")
+        title(tr("1. Modèle", "1. Model"))
+        self.model_text = tk.StringVar(value=tr("Choisissez un fichier GGUF. Pour un modèle en plusieurs parties,\nn'importe laquelle convient.", "Choose a GGUF file. For a model in several parts,\nany of them will do."))
+        ttk.Button(left, text=tr("Choisir le modèle...", "Choose the model..."), command=self.pick_model).pack(anchor="w")
         ttk.Label(left, textvariable=self.model_text, justify="left", wraplength=360).pack(anchor="w", pady=4)
-        title("2. Utilisation")
+        title(tr("2. Utilisation", "2. Use"))
         self.uses = []
         for path in sorted(session.ACTIVITIES.glob("*.json")):
             var = tk.BooleanVar(value=True)
-            ttk.Checkbutton(left, text=session.read_prompts(path.stem)["name"], variable=var).pack(anchor="w")
+            ttk.Checkbutton(left, text=session.display_name(session.read_prompts(path.stem)), variable=var).pack(anchor="w")
             self.uses.append((path.stem, var))
-        self.mine, self.mine_text = tk.BooleanVar(value=False), tk.StringVar(value="Mes sessions réelles (aucune)")
+        self.mine, self.mine_text = tk.BooleanVar(value=False), tk.StringVar(value=tr("Mes sessions réelles (aucune)", "My real sessions (none)"))
         self.mine_box = ttk.Checkbutton(left, textvariable=self.mine_text, variable=self.mine, state="disabled")
         self.mine_box.pack(anchor="w")
-        ttk.Label(left, text="Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", foreground=MUTED, justify="left").pack(anchor="w", pady=(4, 0))
-        title("3. Objectif")
+        ttk.Label(left, text=tr("Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", "Keep only what you do: with a very large context,\nthe model then answers faster."), foreground=MUTED, justify="left").pack(anchor="w", pady=(4, 0))
+        title(tr("3. Objectif", "3. Goal"))
         self.balance = tk.DoubleVar(value=0.3)
         ends = ttk.Frame(left)
         ends.pack(fill="x")
-        ttk.Label(ends, text="Vitesse maximale").pack(side="left")
-        ttk.Label(ends, text="Contexte maximal").pack(side="right")
+        ttk.Label(ends, text=tr("Vitesse maximale", "Maximum speed")).pack(side="left")
+        ttk.Label(ends, text=tr("Contexte maximal", "Maximum context")).pack(side="right")
         ttk.Scale(left, from_=0, to=1, variable=self.balance, command=lambda _: self.choose()).pack(fill="x")
-        self.min_context, self.min_speed = tk.StringVar(value="aucun"), tk.StringVar()
-        line("Contexte minimum", self.min_context, ["aucun"] + [tokens(n) for n in autotune.CONTEXTS])
-        line("Vitesse minimale", self.min_speed, unit="tokens/s")
-        self.level = tk.StringVar(value="rapide")
-        line("Recherche", self.level, list(LEVELS), 12)
-        self.more = ttk.LabelFrame(left, text="Limites (facultatif)", padding=6)
+        self.min_context, self.min_speed = tk.StringVar(value=tr("aucun", "none")), tk.StringVar()
+        line(tr("Contexte minimum", "Minimum context"), self.min_context, [tr("aucun", "none")] + [tokens(n) for n in autotune.CONTEXTS])
+        line(tr("Vitesse minimale", "Minimum speed"), self.min_speed, unit="tokens/s")
+        self.level_names = {k: level_name(k) for k in LEVELS}
+        self.level = tk.StringVar(value=level_name("rapide"))
+        line(tr("Recherche", "Search"), self.level, list(self.level_names.values()), 12)
+        self.more = ttk.LabelFrame(left, text=tr("Limites (facultatif)", "Limits (optional)"), padding=6)
         self.more.pack(fill="x", pady=8)
         self.ram, self.rpc = tk.StringVar(), tk.StringVar(value=self.settings.get("rpc", ""))
         self.vram = tk.StringVar()
-        line(" Mémoire vive", self.ram, unit="Gio")
-        line(" Mémoire de chaque GPU", self.vram, unit="Gio")
-        line(" GPU d'un autre PC (IP:port)", self.rpc, width=20)
-        self.go = ttk.Button(left, text="Lancer l'optimisation", command=self.optimize)
+        line(tr(" Mémoire vive", " System memory"), self.ram, unit=tr("Gio", "GiB"))
+        line(tr(" Mémoire de chaque GPU", " Memory of each GPU"), self.vram, unit=tr("Gio", "GiB"))
+        line(tr(" GPU d'un autre PC (IP:port)", " GPU of another PC (IP:port)"), self.rpc, width=20)
+        self.go = ttk.Button(left, text=tr("Lancer l'optimisation", "Start the optimization"), command=self.optimize)
         self.go.pack(anchor="w", pady=6)
 
         self.chart = Chart(right, self.select)
         self.chart.pack(fill="both", expand=True)
-        self.summary = tk.StringVar(value="Le modèle, sa quantification et le type de cache ne sont jamais modifiés.")
+        self.summary = tk.StringVar(value=tr("Le modèle, sa quantification et le type de cache ne sont jamais modifiés.", "The model, its quantization and the type of the cache are never changed."))
         ttk.Label(right, textvariable=self.summary, justify="left", wraplength=780, padding=(0, 8)).pack(anchor="w")
         bar = ttk.Frame(right)
         bar.pack(fill="x", pady=(0, 8))
-        self.buttons = [ttk.Button(bar, text="Lancer le serveur", command=self.launch, state="disabled"), ttk.Button(bar, text="Enregistrer le lanceur...", command=self.export, state="disabled")]
+        self.buttons = [ttk.Button(bar, text=tr("Lancer le serveur", "Start the server"), command=self.launch, state="disabled"), ttk.Button(bar, text=tr("Enregistrer le lanceur...", "Save the launcher..."), command=self.export, state="disabled")]
         for b in self.buttons:
             b.pack(side="left", padx=(0, 8))
         self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
-        ttk.Checkbutton(bar, text="Apprendre de mes sessions", variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
-        self.forget_button = ttk.Button(bar, text="Effacer mes sessions", command=self.forget, state="disabled")
+        ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
+        self.forget_button = ttk.Button(bar, text=tr("Effacer mes sessions", "Erase my sessions"), command=self.forget, state="disabled")
         self.forget_button.pack(side="left")
-        self.import_button = ttk.Button(bar, text="Importer des sessions...", command=self.import_history, state="disabled")
+        self.import_button = ttk.Button(bar, text=tr("Importer des sessions...", "Import sessions..."), command=self.import_history, state="disabled")
         self.import_button.pack(side="left", padx=8)
-        ttk.Label(right, text="L'apprentissage garde sur ce PC les numéros des experts utilisés, jamais le texte de vos conversations.", foreground=MUTED).pack(anchor="w", pady=(0, 8))
-        columns = {"context": "Contexte", "speed": "Tokens/s", "prompt": "Lecture t/s", "experts": "Réglages", "status": "Résultat"}
+        ttk.Label(right, text=tr("L'apprentissage garde sur ce PC les numéros des experts utilisés, jamais le texte de vos conversations.", "Learning keeps the numbers of the experts used on this PC, never the text of your conversations."), foreground=MUTED).pack(anchor="w", pady=(0, 8))
+        columns = {"context": tr("Contexte", "Context"), "speed": "Tokens/s", "prompt": tr("Lecture t/s", "Reading t/s"), "experts": tr("Réglages", "Settings"), "status": tr("Résultat", "Result")}
         self.table = ttk.Treeview(right, columns=list(columns), show="headings", height=8)
         for key, text in columns.items():
             self.table.heading(key, text=text)
-            self.table.column(key, width=430 if key == "experts" else 95, stretch=key == "experts", anchor="w" if key in ("experts", "status") else "e")
+            self.table.column(key, width={"experts": 390, "status": 135}.get(key, 95), stretch=key == "experts", anchor="w" if key in ("experts", "status") else "e")
         self.table.pack(fill="x")
         self.table.bind("<<TreeviewSelect>>", self.pick_row)
+
+    # change of language
+
+    def state(self) -> dict:
+        """What the user chose and measured, without any text of the current language."""
+        plain = {k: getattr(self, k).get() for k in ("balance", "min_speed", "ram", "vram", "rpc", "mine", "learn")}
+        contexts = {tokens(n): n for n in autotune.CONTEXTS}
+        return {"plain": plain, "context": contexts.get(self.min_context.get()), "level": next(k for k, name in self.level_names.items() if name == self.level.get()),
+                "uses": [var.get() for _, var in self.uses], "results": self.results, "chosen": self.chosen}
+
+    def restore(self, old: dict):
+        for k, v in old["plain"].items():
+            getattr(self, k).set(v)
+        if old["context"]:
+            self.min_context.set(tokens(old["context"]))
+        self.level.set(level_name(old["level"]))
+        for (_, var), v in zip(self.uses, old["uses"]):
+            var.set(v)
+        self.results, self.chosen = old["results"], old["chosen"]
+        self.refresh(self.chosen)
 
     # model
 
     def pick_model(self):
-        path = filedialog.askopenfilename(filetypes=[("Modèles GGUF", "*.gguf")])
+        path = filedialog.askopenfilename(filetypes=[(tr("Modèles GGUF", "GGUF models"), "*.gguf")])
         if path:
             self.open_model(path)
 
@@ -237,7 +262,7 @@ class StartTab:
         # the engine of this version first, or an update would keep the old one
         server = default_server() or self.settings.get("server") or ""
         if not Path(server).is_file():
-            server = filedialog.askopenfilename(title="Où est llama-server ?", filetypes=[("Moteur", "llama-server*")])
+            server = filedialog.askopenfilename(title=tr("Où est llama-server ?", "Where is llama-server?"), filetypes=[(tr("Moteur", "Engine"), "llama-server*")])
             if not server:
                 return
             self.settings.update(server=server)
@@ -248,13 +273,13 @@ class StartTab:
             model = read_model(path)
             devices = hardware.detect(server, rpc)
             return autotune.base_config(server, model, devices, rpc), model, devices
-        self.app.run("Lecture du modèle", work, self.app.set_config)
+        self.app.run(tr("Lecture du modèle", "Reading the model"), work, self.app.set_config)
 
     def set_model(self, model, devices):
         """Called by the application for a model chosen here and for an opened BAT."""
-        parts = f" en {len(model.files)} fichiers" if len(model.files) > 1 else ""
-        gpus = ", ".join(f"{d.name} ({number(d.free_mib / 1024)} Gio libres)" for d in devices)
-        self.model_text.set(f"{model.name}\n{number(model.size / 2**30)} Gio{parts}, contexte jusqu'à {tokens(model.n_ctx_train)}\n{gpus}")
+        parts = tr(f" en {len(model.files)} fichiers", f" in {len(model.files)} files") if len(model.files) > 1 else ""
+        gpus = ", ".join(tr(f"{d.name} ({number(d.free_mib / 1024)} Gio libres)", f"{d.name} ({number(d.free_mib / 1024)} GiB free)") for d in devices)
+        self.model_text.set(tr(f"{model.name}\n{number(model.size / 2**30)} Gio{parts}, contexte jusqu'à {tokens(model.n_ctx_train)}\n{gpus}", f"{model.name}\n{number(model.size / 2**30)} GiB{parts}, context up to {tokens(model.n_ctx_train)}\n{gpus}"))
         self.devices, self.results = devices, []
         self.count_sessions()
         self.refresh(None)
@@ -272,7 +297,7 @@ class StartTab:
         folder = self.sessions_folder()
         learn.gather(folder, self.app.model.to_dict(), self.app.log)
         n = len(list(folder.glob("*.npz")))
-        self.mine_text.set(f"Mes sessions réelles ({n or 'aucune'})")
+        self.mine_text.set(tr(f"Mes sessions réelles ({n or 'aucune'})", f"My real sessions ({n or 'none'})"))
         self.mine_box["state"] = self.forget_button["state"] = "normal" if n else "disabled"
         self.import_button["state"] = "normal"
         if not n:
@@ -280,21 +305,22 @@ class StartTab:
 
     def import_history(self):
         """Hermes exports and others. The files are chosen by the user, their text is never written."""
-        paths = filedialog.askopenfilenames(title="Historiques de sessions (export Hermes, messages OpenAI, ShareGPT)", filetypes=[("JSON", "*.jsonl *.json"), ("Tous", "*")])
+        paths = filedialog.askopenfilenames(title=tr("Historiques de sessions (export Hermes, messages OpenAI, ShareGPT)", "Session histories (Hermes export, OpenAI messages, ShareGPT)"), filetypes=[("JSON", "*.jsonl *.json"), (tr("Tous", "All"), "*")])
         if not paths or not self.app.ready():
             return
         try:
             found = {s.key: s for p in paths for s in history.read_history(p)}
         except (history.HistoryError, OSError) as e:
-            messagebox.showerror("Historique", str(e))
+            messagebox.showerror(tr("Historique", "History"), str(e))
             return
         folder, model, app = self.sessions_folder(), self.app.model, self.app
         picked, total = history.select(sorted(found.values(), key=lambda s: s.started), folder)
         if not picked:
-            messagebox.showinfo("Historique", "Ces sessions ont déjà été apprises.")
+            messagebox.showinfo(tr("Historique", "History"), tr("Ces sessions ont déjà été apprises.", "These sessions were already learned."))
             return
-        if not messagebox.askyesno("Historique", f"{len(found)} session(s) lue(s), {len(picked)} à relire par le modèle : environ {total:_} tokens et {max(1, round(total / 350 / 60))} minute(s).\n\n"
-                                   "Tout reste sur ce PC. Aucun outil n'est exécuté, et seuls les numéros des experts utilisés sont gardés. Continuer ?".replace("_", " ")):
+        if not messagebox.askyesno(tr("Historique", "History"), tr(f"{len(found)} session(s) lue(s), {len(picked)} à relire par le modèle : environ {thousands(total)} tokens et {max(1, round(total / 350 / 60))} minute(s).\n\n"
+                                   "Tout reste sur ce PC. Aucun outil n'est exécuté, et seuls les numéros des experts utilisés sont gardés. Continuer ?", f"{len(found)} session(s) read, {len(picked)} for the model to read again: about {thousands(total)} tokens and {max(1, round(total / 350 / 60))} minute(s).\n\n"
+                                   "Everything stays on this PC. No tool is run, and only the numbers of the experts used are kept. Continue?")):
             return
         devices = [d for d in self.devices if d.kind != "rpc"]  # the sessions do not leave this machine
         config = autotune.base_config(app.config.server, model, devices)
@@ -305,15 +331,15 @@ class StartTab:
 
         def done(n):
             self.count_sessions()
-            app.log(f"{n} session(s) apprise(s)")
-        app.run("Lecture des sessions", work, done)
+            app.log(tr(f"{n} session(s) apprise(s)", f"{n} session(s) learned"))
+        app.run(tr("Lecture des sessions", "Reading the sessions"), work, done)
 
     def forget(self):
-        if messagebox.askyesno("Mes sessions", "Effacer définitivement ce que l'application a appris de vos sessions avec ce modèle ?"):
+        if messagebox.askyesno(tr("Mes sessions", "My sessions"), tr("Effacer définitivement ce que l'application a appris de vos sessions avec ce modèle ?", "Erase for good what the application learned from your sessions with this model?")):
             try:
                 learn.forget(self.sessions_folder())
             except PermissionError:
-                messagebox.showinfo("Mes sessions", "Le serveur enregistre encore une session. Fermez-le puis recommencez.")
+                messagebox.showinfo(tr("Mes sessions", "My sessions"), tr("Le serveur enregistre encore une session. Fermez-le puis recommencez.", "The server is still recording a session. Close it, then try again."))
             self.count_sessions()
 
     # search
@@ -324,14 +350,14 @@ class StartTab:
             try:
                 x = float(text) if text else 0.0
             except ValueError:
-                raise ValueError(f"nombre invalide : {var.get()}") from None
+                raise ValueError(tr(f"nombre invalide : {var.get()}", f"invalid number: {var.get()}")) from None
             if x < 0:
-                raise ValueError(f"nombre negatif : {var.get()}")
+                raise ValueError(tr(f"nombre negatif : {var.get()}", f"negative number: {var.get()}"))
             return x
         names = {tokens(n): n for n in autotune.CONTEXTS}
         gpu = value(self.vram)
         return Goals(balance=self.balance.get(), min_context=names.get(self.min_context.get(), 0), min_speed=value(self.min_speed), ram_limit_mib=int(value(self.ram) * 1024),
-                     vram_limit_mib={d.id: int(gpu * 1024) for d in self.devices if d.kind == "gpu"} if gpu else {}, level=self.level.get())
+                     vram_limit_mib={d.id: int(gpu * 1024) for d in self.devices if d.kind == "gpu"} if gpu else {}, level=next(k for k, name in self.level_names.items() if name == self.level.get()))
 
     def optimize(self):
         if not self.app.ready():
@@ -340,12 +366,12 @@ class StartTab:
         try:
             goals = self.goals()
         except ValueError as e:
-            messagebox.showerror("Objectif", str(e))
+            messagebox.showerror(tr("Objectif", "Goal"), str(e))
             return
         self.count_sessions()
         mine = learn.sessions(self.sessions_folder(), self.app.model.to_dict()) if self.mine.get() else []
         if not uses and not mine:
-            messagebox.showinfo("Utilisation", "Cochez au moins une utilisation.")
+            messagebox.showinfo(tr("Utilisation", "Use"), tr("Cochez au moins une utilisation.", "Check at least one use."))
             return
         config, model, devices, folder = self.app.config.copy(), self.app.model, self.devices, self.app.folder
         self.results = []
@@ -354,12 +380,12 @@ class StartTab:
         def work():
             activity = self.activity(config, model, devices, goals, uses, folder) if uses else learn.mix(mine)
             if uses and mine and len(mine) < learn.MIN_SESSIONS:
-                self.app.progress(f"{len(mine)} session(s) : il en faut au moins {learn.MIN_SESSIONS} pour vérifier leur placement, elles sont ignorées cette fois")
+                self.app.progress(tr(f"{len(mine)} session(s) : il en faut au moins {learn.MIN_SESSIONS} pour vérifier leur placement, elles sont ignorées cette fois", f"{len(mine)} session(s): at least {learn.MIN_SESSIONS} are needed to check their placement, they are ignored this time"))
             self.app.events.put(("call", lambda: self.app.set_activity(activity)))
             tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress, sessions=mine if uses else None)
             tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
             return tuner.search()
-        self.app.run("Optimisation", work, lambda _: self.choose())
+        self.app.run(tr("Optimisation", "Optimization"), work, lambda _: self.choose())
 
     def activity(self, config, model, devices, goals, uses, folder) -> Activity:
         """The recorded activities; the missing ones are recorded first."""
@@ -372,7 +398,7 @@ class StartTab:
         found = {key: load(key) for key in uses}
         missing = [key for key, a in found.items() if a is None]
         if missing:
-            self.app.progress(f"Observation du modèle : {len(missing)} utilisation(s) à découvrir")
+            self.app.progress(tr(f"Observation du modèle : {len(missing)} utilisation(s) à découvrir", f"Observing the model: {len(missing)} use(s) to discover"))
             neutral = Tuner(config, model, devices, autotune.neutral_activity(model), goals, folder / "recherche", self.app.progress)
             first = neutral.prepare(autotune.Candidate(max(goals.min_context, 32768)))[0]
             for key, a in zip(missing, session.collect(first, model.to_dict(), [(key, 1.0) for key in missing], folder / "serveur.log", 256, "train", self.app.progress).values()):
@@ -407,18 +433,18 @@ class StartTab:
         self.chart.show(self.results, chosen)
         self.table.delete(*self.table.get_children())
         for i, r in enumerate(self.results):
-            state = ("choisi" if r is chosen else "correct") if r.ok else STATUS.get(r.status, r.status)
+            state = (tr("choisi", "chosen") if r is chosen else tr("correct", "good")) if r.ok else status(r)
             self.table.insert("", "end", iid=str(i), values=(tokens(r.candidate.context), number(r.speed) if r.ok else "", number(r.prompt_speed, 0) if r.prompt_speed else "", " | ".join(describe(r)), state))
         for b in self.buttons:
             b["state"] = "normal" if chosen else "disabled"
         if chosen:
-            context = f"{chosen.candidate.context:,}".replace(",", " ")
-            self.summary.set(f"Choix : {number(chosen.speed)} tokens par seconde avec un contexte de {context} tokens.\n"
-                             + "Vitesse mesurée avec des conversations courtes : elle baisse quand le contexte se remplit.")
+            context = thousands(chosen.candidate.context)
+            self.summary.set(tr(f"Choix : {number(chosen.speed)} tokens par seconde avec un contexte de {context} tokens.\n", f"Choice: {number(chosen.speed)} tokens per second with a context of {context} tokens.\n")
+                             + tr("Vitesse mesurée avec des conversations courtes : elle baisse quand le contexte se remplit.", "Speed measured with short conversations: it goes down as the context fills up."))
         elif any(r.ok for r in self.results):
-            self.summary.set("Aucune configuration mesurée ne respecte le contexte ou la vitesse minimum. Assouplissez l'objectif.")
+            self.summary.set(tr("Aucune configuration mesurée ne respecte le contexte ou la vitesse minimum. Assouplissez l'objectif.", "No measured configuration reaches the minimum context or speed. Relax the goal."))
         elif self.results:
-            self.summary.set("Aucune configuration n'a fonctionné pour l'instant. Le détail est dans le journal.")
+            self.summary.set(tr("Aucune configuration n'a fonctionné pour l'instant. Le détail est dans le journal.", "No configuration has worked so far. The details are in the log."))
 
     def pick_row(self, _):
         picked = self.table.selection()
@@ -428,23 +454,23 @@ class StartTab:
                 self.refresh(r)
 
     def export(self):
-        path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[("Lanceur", "*" + LAUNCHER)])
+        path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[(tr("Lanceur", "Launcher"), "*" + LAUNCHER)])
         if path and self.chosen:
             autotune.write_launcher(self.chosen, path, self.recording())
-            self.app.log(f"lanceur créé : {path}")
+            self.app.log(tr(f"lanceur créé : {path}", f"launcher created: {path}"))
 
     def recording(self) -> dict[str, str] | None:
         return learn.recording(self.sessions_folder()) if self.learn.get() else None
 
     def launch(self):
         if self.app.worker and self.app.worker.is_alive():
-            messagebox.showinfo("Tâche en cours", "Attendez la fin de la tâche en cours ou annulez-la.")
+            messagebox.showinfo(tr("Tâche en cours", "Task in progress"), tr("Attendez la fin de la tâche en cours ou annulez-la.", "Wait for the end of the current task or cancel it."))
             return
         port = int(self.app.config.get("--port") or 8080)
         with socket.socket() as s:
             if s.connect_ex(("127.0.0.1", port)) == 0:
-                messagebox.showinfo("Serveur", f"Le port {port} est déjà utilisé : un serveur tourne peut-être déjà.")
+                messagebox.showinfo(tr("Serveur", "Server"), tr(f"Le port {port} est déjà utilisé : un serveur tourne peut-être déjà.", f"Port {port} is already in use: a server may already be running."))
                 return
         path = autotune.write_launcher(self.chosen, self.app.folder / f"serveur{LAUNCHER}", self.recording())
         autotune.open_launcher(path)
-        self.app.status.set(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}")
+        self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))

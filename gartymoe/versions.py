@@ -13,6 +13,8 @@ import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from .i18n import tr
+
 NAME = re.compile(r"\d+\.\d+\.\d+[0-9A-Za-z.-]*")
 
 
@@ -45,7 +47,7 @@ def current(base: Path) -> str:
 
 def activate(base: Path, name: str) -> None:
     if name not in installed(base):
-        raise VersionError(f"la version {name} n'est pas installée")
+        raise VersionError(tr(f"la version {name} n'est pas installée", f"version {name} is not installed"))
     tmp = base / "current.tmp"
     tmp.write_text(name + "\n", encoding="ascii")
     os.replace(tmp, base / "current.txt")
@@ -58,16 +60,16 @@ def check(folder: Path) -> None:
         digest, _, name = line.partition("  ")
         path = folder / name
         if not path.is_file():
-            raise VersionError(f"fichier manquant : {name}")
+            raise VersionError(tr(f"fichier manquant : {name}", f"missing file: {name}"))
         h = hashlib.sha256()
         with open(path, "rb") as f:
             while block := f.read(1 << 20):
                 h.update(block)
         if h.hexdigest() != digest:
-            raise VersionError(f"fichier abîmé : {name}")
+            raise VersionError(tr(f"fichier abîmé : {name}", f"damaged file: {name}"))
         listed.add(name)
     if not listed:
-        raise VersionError("liste de contrôle vide")
+        raise VersionError(tr("liste de contrôle vide", "empty checklist"))
 
 
 def add(base: Path, archive: Path, progress=lambda text: None) -> str:
@@ -83,16 +85,16 @@ def add(base: Path, archive: Path, progress=lambda text: None) -> str:
                 if len(parts) < i + 3:
                     continue
                 if any(p in ("..", "") or ":" in p for p in parts) or parts[0] == "/":
-                    raise VersionError("archive refusée : chemin interdit")
+                    raise VersionError(tr("archive refusée : chemin interdit", "archive refused: forbidden path"))
                 names.add(parts[i + 1])
                 members.append((info, parts[i + 2:]))
             if len(names) != 1 or not NAME.fullmatch(name := names.pop()):
-                raise VersionError("ce fichier n'est pas une archive de GartyMoE")
+                raise VersionError(tr("ce fichier n'est pas une archive de GartyMoE", "this file is not an archive of GartyMoE"))
             if name in installed(base):
-                raise VersionError(f"la version {name} est déjà installée")
+                raise VersionError(tr(f"la version {name} est déjà installée", f"version {name} is already installed"))
             need = sum(i.file_size for i, _ in members)
             if shutil.disk_usage(base).free < need * 1.1:
-                raise VersionError(f"il faut {need / 2**30:.1f} Gio libres sur le disque")
+                raise VersionError(tr(f"il faut {need / 2**30:.1f} Gio libres sur le disque", f"{need / 2**30:.1f} GiB must be free on the disk"))
             tmp = base / "versions" / (name + ".tmp")
             shutil.rmtree(tmp, ignore_errors=True)
             try:
@@ -101,21 +103,21 @@ def add(base: Path, archive: Path, progress=lambda text: None) -> str:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with z.open(info) as src, open(target, "wb") as dst:
                         shutil.copyfileobj(src, dst, 1 << 20)
-                progress("contrôle des fichiers")
+                progress(tr("contrôle des fichiers", "checking the files"))
                 if not (tmp / "SHA256SUMS").is_file():
-                    raise VersionError("archive incomplète")
+                    raise VersionError(tr("archive incomplète", "incomplete archive"))
                 check(tmp)
                 os.replace(tmp, base / "versions" / name)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
             return name
     except (zipfile.BadZipFile, OSError) as e:
-        raise VersionError(f"mise à jour impossible : {e}") from e
+        raise VersionError(tr(f"mise à jour impossible : {e}", f"the update failed: {e}")) from e
 
 
 def remove(base: Path, name: str) -> None:
     if name == current(base):
-        raise VersionError("la version active ne peut pas être supprimée")
+        raise VersionError(tr("la version active ne peut pas être supprimée", "the active version cannot be deleted"))
     if name not in installed(base):
-        raise VersionError(f"la version {name} n'est pas installée")
+        raise VersionError(tr(f"la version {name} n'est pas installée", f"version {name} is not installed"))
     shutil.rmtree(base / "versions" / name)

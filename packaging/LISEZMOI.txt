@@ -7,6 +7,8 @@ GartyMoE - version portable pour Windows
 Il faut : Windows 10 ou 11 (64 bits), une carte NVIDIA GeForce GTX 16, RTX 20 ou plus recente, et le pilote NVIDIA 580 ou plus recent.
 Les modeles ne sont pas fournis.
 
+La langue suit celle de Windows : francais, ou anglais pour les autres. Un bouton en haut a droite permet d'en changer.
+
 Au premier lancement, Windows peut afficher un avertissement : les fichiers ne sont pas signes. Comparez l'empreinte SHA-256 de l'archive a celle de la page de telechargement.
 
 Vos donnees (profils, reglages, resultats) sont dans %LOCALAPPDATA%\GartyMoE. Rien n'est envoye sur Internet.

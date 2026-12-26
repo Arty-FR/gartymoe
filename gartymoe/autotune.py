@@ -26,6 +26,7 @@ from .activity import DECODE, Activity
 from .config import Config
 from .gguf import Model
 from .hardware import Device
+from .i18n import tr
 from .memory import MemoryError_, estimate
 from .placement import DEFAULT_COSTS, Plan, PlacementError, Target, build_plan, device_mib, evaluate
 from .system import FLAGS, engine_path
@@ -66,11 +67,11 @@ class Goals:
 
     def check(self) -> None:
         if not 0 <= self.balance <= 1:
-            raise AutotuneError("le curseur doit etre entre 0 (vitesse) et 1 (contexte)")
+            raise AutotuneError(tr("le curseur doit etre entre 0 (vitesse) et 1 (contexte)", "the cursor must be between 0 (speed) and 1 (context)"))
         if self.level not in LEVELS:
-            raise AutotuneError(f"niveau inconnu : {self.level} (choix : {', '.join(LEVELS)})")
+            raise AutotuneError(tr(f"niveau inconnu : {self.level} (choix : {', '.join(LEVELS)})", f"unknown level: {self.level} (choices: {', '.join(LEVELS)})"))
         if self.max_context and self.min_context > self.max_context:
-            raise AutotuneError("le contexte minimum depasse le contexte maximum")
+            raise AutotuneError(tr("le contexte minimum depasse le contexte maximum", "the minimum context is larger than the maximum context"))
 
 
 @dataclass
@@ -202,7 +203,7 @@ class Tuner:
         self.cpu = next(d for d in devices if d.kind == "cpu")
         self.rpc = [d for d in devices if d.kind == "rpc"] if goals.use_rpc and model.arch == "qwen4exp" else []  # the only activation that the remote experts know
         if not self.gpus:
-            raise AutotuneError("aucun GPU local")
+            raise AutotuneError(tr("aucun GPU local", "no local GPU"))
         self.usage = activity.usage()
         self.store = Store(self.folder, model, devices, base.server)
         self.shrink = {d.id: 0 for d in self.gpus}  # MiB learned from the allocations that failed
@@ -261,7 +262,7 @@ class Tuner:
             limit = min(self.goals.vram_limit_mib.get(d.id, d.free_mib), d.free_mib) - self.goals.vram_margin_mib - self.shrink[d.id]
             room = limit - (used[d.id].total if d.id in used else 0)
             if room < 0:
-                raise PlacementError(f"{d.id} : il manque {-room:.0f} Mio pour {c.context} tokens")
+                raise PlacementError(tr(f"{d.id} : il manque {-room:.0f} Mio pour {c.context} tokens", f"{d.id}: {-room:.0f} MiB missing for {c.context} tokens"))
             targets.append(Target(d.id, room, *DEFAULT_COSTS["gpu"]))
         rest = max(0.0, self.total_mib - sum(t.budget_mib for t in targets))
         ram = self.ram(c)
@@ -270,10 +271,10 @@ class Tuner:
         targets.append(Target("CPU", min(ram, rest + layer * 4), *DEFAULT_COSTS["cpu"]))
         if rest + layer * 4 > ram:
             if not self.rpc:
-                raise PlacementError(f"il manque {rest - ram:.0f} Mio de memoire vive pour {c.context} tokens")
+                raise PlacementError(tr(f"il manque {rest - ram:.0f} Mio de memoire vive pour {c.context} tokens", f"{rest - ram:.0f} MiB of system memory missing for {c.context} tokens"))
             room = self.rpc[0].free_mib - 512
             if rest - ram > room:
-                raise PlacementError(f"il manque {rest - ram - room:.0f} Mio, meme avec {self.rpc[0].id}")
+                raise PlacementError(tr(f"il manque {rest - ram - room:.0f} Mio, meme avec {self.rpc[0].id}", f"{rest - ram - room:.0f} MiB missing, even with {self.rpc[0].id}"))
             targets.append(Target(self.rpc[0].id, room, *DEFAULT_COSTS["rpc"]))
         return targets
 
@@ -282,8 +283,8 @@ class Tuner:
             return self.activity
         if c.context not in self._chosen:
             self._chosen[c.context], name, gain = learn.choose(self.sessions, self.activity, self.size, targets)
-            self.progress(f"{c.context} tokens : " + ("vos sessions n'apportent pas de gain net, placement general" if name == "general" else
-                          f"placement appris de vos sessions, calcul des experts {100 * (gain - 1):+.0f} % (estimation)"))
+            self.progress(tr(f"{c.context} tokens : ", f"{c.context} tokens: ") + (tr("vos sessions n'apportent pas de gain net, placement general", "your sessions bring no clear gain, general placement") if name == "general" else
+                          tr(f"placement appris de vos sessions, calcul des experts {100 * (gain - 1):+.0f} % (estimation)", f"placement learned from your sessions, computation of the experts {100 * (gain - 1):+.0f}% (estimate)")))
         return self._chosen[c.context]
 
     def prepare(self, c: Candidate) -> tuple[Config, Plan, dict]:
@@ -312,13 +313,13 @@ class Tuner:
                                                         *[(a.meta, int(a.counts.sum())) for a in self.sessions]], default=str).encode()).hexdigest()[:8]
         self.tried += 1
         if key in self.store.results:
-            self.progress(f"{c.context} tokens : resultat deja connu")
+            self.progress(tr(f"{c.context} tokens : resultat deja connu", f"{c.context} tokens: result already known"))
             self.on_result(self.store.results[key])
             return self.store.results[key]
         t0 = time.monotonic()
         while True:
             if self.cancelled():
-                raise AutotuneError("recherche annulee")
+                raise AutotuneError(tr("recherche annulee", "search cancelled"))
             try:
                 k, _, stats = self.prepare(c)
             except (PlacementError, MemoryError_) as e:
@@ -327,7 +328,7 @@ class Tuner:
             launcher = self.folder / f"{c.key()}{LAUNCHER}"
             launcher.write_text(k.to_shell() if LAUNCHER == ".sh" else k.to_bat(), encoding="utf-8", newline="")
             log = launcher.with_suffix(".log")
-            self.progress(f"{c.context} tokens, microlot {c.ubatch}, MTP {c.draft}, {c.threads} fils : mesure en cours")
+            self.progress(tr(f"{c.context} tokens, microlot {c.ubatch}, MTP {c.draft}, {c.threads} fils : mesure en cours", f"{c.context} tokens, micro-batch {c.ubatch}, MTP {c.draft}, {c.threads} threads: measuring"))
             r = Result(c, "ok", experts_mib=stats["experts_mib"], layers_used=stats["layers_used_per_pass"], launcher=str(launcher))
             self.measured += 1
             try:
@@ -338,14 +339,14 @@ class Tuner:
                 if full and retries:
                     retries -= 1
                     self.shrink[full] += 300
-                    self.progress(f"  memoire insuffisante sur {full} : nouvel essai avec 300 Mio de moins")
+                    self.progress(tr(f"  memoire insuffisante sur {full} : nouvel essai avec 300 Mio de moins", f"  not enough memory on {full}: new trial with 300 MiB less"))
                     continue
                 r.status, r.detail = ("memory" if full else "crash"), str(e)
             break
         r.seconds = time.monotonic() - t0
         self.store.add(key, r)
         self.on_result(r)
-        self.progress(f"  {r.speed:.1f} t/s" if r.ok else f"  rejete ({r.status}) : {r.detail}")
+        self.progress(f"  {r.speed:.1f} t/s" if r.ok else tr(f"  rejete ({r.status}) : {r.detail}", f"  rejected ({r.status}): {r.detail}"))
         return r
 
     def run(self, k: Config, r: Result, log: Path) -> None:
@@ -358,7 +359,7 @@ class Tuner:
         n = len(prompts)
         # greedy sampling: the same prompt must give the same tokens
         if any(x["tokens"] != y["tokens"] for x, y in zip(b["runs"][:n], b["runs"][n:])):
-            r.status, r.detail = "unstable", "deux generations identiques donnent des tokens differents"
+            r.status, r.detail = "unstable", tr("deux generations identiques donnent des tokens differents", "two identical generations give different tokens")
 
     # search
 
@@ -372,13 +373,13 @@ class Tuner:
                     self.targets(Candidate(n))
                     out.append(n)
                 except (PlacementError, MemoryError_) as e:
-                    self.progress(f"{n} tokens : ecarte sans mesure, {e}")
+                    self.progress(tr(f"{n} tokens : ecarte sans mesure, {e}", f"{n} tokens: discarded without a measurement, {e}"))
         return out
 
     def search(self) -> list[Result]:
         contexts = self.contexts()
         if not contexts:
-            raise AutotuneError("aucun contexte ne tient dans la memoire autorisee")
+            raise AutotuneError(tr("aucun contexte ne tient dans la memoire autorisee", "no context fits in the allowed memory"))
         limit, results = LEVELS[self.goals.level][0], []
 
         def left() -> int:
@@ -398,7 +399,7 @@ class Tuner:
         best = self.measure(Candidate(wanted))
         results.append(best)
         if not best.ok:
-            self.progress("le contexte voulu ne fonctionne pas, recherche sur les autres")
+            self.progress(tr("le contexte voulu ne fonctionne pas, recherche sur les autres", "the wanted context does not work, searching the others"))
         cores = max(1, (os.cpu_count() or 2) // 2)
         steps = {"draft": (1, 3) if self.model.n_auxiliary else (), "threads": sorted({t for t in (2, 4, cores * 3 // 4, cores) if t <= cores}), "ubatch": (16, 64, 128)}
         for name, values in steps.items():  # each step starts from the best of the previous ones
@@ -437,14 +438,14 @@ def free_port(first: int = 8080) -> int:
         with socket.socket() as s:
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 return port
-    raise AutotuneError(f"aucun port libre entre {first} et {first + 99}")
+    raise AutotuneError(tr(f"aucun port libre entre {first} et {first + 99}", f"no free port between {first} and {first + 99}"))
 
 
 def base_config(server: str, model: Model, devices: list[Device], rpc: str = "") -> Config:
     """Starting point for a user without a launcher. Everything else is chosen by the search."""
     gpus = [d for d in devices if d.kind == "gpu"]
     if not gpus:
-        raise AutotuneError("aucun GPU compatible trouve par le moteur : verifiez le pilote graphique")
+        raise AutotuneError(tr("aucun GPU compatible trouve par le moteur : verifiez le pilote graphique", "the engine found no compatible GPU: check the graphics driver"))
     rules = ["per_layer_token_embd=CPU", f"^output[.]weight$={gpus[0].id}"] + [f"^blk[.]{layer.index}[.].*_exps[.]weight$={gpus[0].id}" for layer in model.layers if layer.auxiliary]
     args = ["-m", str(model.path), "--no-mmproj", "--device", ",".join(d.id for d in gpus), "-ngl", "999", "--split-mode", "layer",
             "--tensor-split", ",".join(str(max(1, round(d.free_mib / 1024))) for d in gpus), "--flash-attn", "on", "-ctk", "q8_0", "-ctv", "q8_0",
@@ -466,7 +467,7 @@ def open_launcher(path: str | Path) -> None:
 def write_launcher(result: Result, output: str | Path, env: dict[str, str] | None = None) -> Path:
     """env: more variables for the server."""
     if not result.launcher:
-        raise AutotuneError("ce resultat n'a pas de lanceur")
+        raise AutotuneError(tr("ce resultat n'a pas de lanceur", "this result has no launcher"))
     output = Path(output)
     with open(result.launcher, encoding="utf-8", newline="") as f:
         text = f.read()
@@ -477,7 +478,7 @@ def write_launcher(result: Result, output: str | Path, env: dict[str, str] | Non
             start, lines = "setlocal\r\n", [f'set "{k}={v.replace("%", "%%")}"\r\n' for k, v in env.items()]
         head, found, tail = text.partition(start)
         if not found:
-            raise AutotuneError("lanceur de forme inattendue")
+            raise AutotuneError(tr("lanceur de forme inattendue", "launcher with an unexpected form"))
         text = head + start + "".join(lines) + tail
     output.write_text(text, encoding="utf-8", newline="")
     return output

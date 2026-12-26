@@ -7,6 +7,8 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import tr
+
 # ggml type: name, block size, bytes per block
 GGML_TYPES = {
     0: ("F32", 1, 4), 1: ("F16", 1, 2), 2: ("Q4_0", 32, 18), 3: ("Q4_1", 32, 20), 6: ("Q5_0", 32, 22), 7: ("Q5_1", 32, 24),
@@ -83,16 +85,16 @@ class Model:
     def caution(self) -> str | None:
         if self.unsupported_reason() or self.arch in MEASURED_ARCHS:
             return None
-        return f"architecture '{self.arch}' : calculs verifies sur un petit modele de test seulement, les essais de cette machine diront la vitesse"
+        return tr(f"architecture '{self.arch}' : calculs verifies sur un petit modele de test seulement, les essais de cette machine diront la vitesse", f"architecture '{self.arch}': calculations checked on a small test model only, the trials on this machine will tell the speed")
 
     def unsupported_reason(self) -> str | None:
         """None if the experts of this model can be placed by the engine."""
         if not self.layers:
-            return "modele dense : aucun expert a placer"
+            return tr("modele dense : aucun expert a placer", "dense model: no expert to place")
         if self.arch not in ENGINE_ARCHS:
-            return f"architecture '{self.arch}' non validee avec le moteur (validees : {', '.join(sorted(ENGINE_ARCHS))})"
+            return tr(f"architecture '{self.arch}' non validee avec le moteur (validees : {', '.join(sorted(ENGINE_ARCHS))})", f"architecture '{self.arch}' not validated with the engine (validated: {', '.join(sorted(ENGINE_ARCHS))})")
         if len({layer.n_expert for layer in self.layers}) != 1:
-            return "nombre d'experts different selon les couches"
+            return tr("nombre d'experts different selon les couches", "the number of experts is not the same in all the layers")
         return None
 
     def to_dict(self) -> dict:
@@ -107,7 +109,7 @@ class _Reader:
     def raw(self, n):
         data = self.f.read(n)
         if len(data) != n:
-            raise GGUFError(f"{self.name} : fichier tronque")
+            raise GGUFError(tr(f"{self.name} : fichier tronque", f"{self.name}: truncated file"))
         return data
 
     def scalar(self, fmt):
@@ -116,7 +118,7 @@ class _Reader:
     def string(self):
         n = self.scalar("Q")
         if n > 1 << 30:
-            raise GGUFError(f"{self.name} : chaine invalide")
+            raise GGUFError(tr(f"{self.name} : chaine invalide", f"{self.name}: invalid string"))
         return self.raw(n).decode("utf-8", "replace")
 
     def value(self, kind):
@@ -125,7 +127,7 @@ class _Reader:
         if kind == _STRING:
             return self.string()
         if kind != _ARRAY:
-            raise GGUFError(f"{self.name} : type de metadonnee inconnu ({kind})")
+            raise GGUFError(tr(f"{self.name} : type de metadonnee inconnu ({kind})", f"{self.name}: unknown metadata type ({kind})"))
         item, n = self.scalar("I"), self.scalar("Q")
         if item in _SCALARS:
             fmt = _SCALARS[item]
@@ -145,10 +147,10 @@ def _read_file(path: Path) -> tuple[dict, list[Tensor]]:
     with open(path, "rb") as f:
         r = _Reader(f, path.name)
         if r.raw(4) != b"GGUF":
-            raise GGUFError(f"{path.name} : ce n'est pas un fichier GGUF")
+            raise GGUFError(tr(f"{path.name} : ce n'est pas un fichier GGUF", f"{path.name}: not a GGUF file"))
         version = r.scalar("I")
         if version not in (2, 3):
-            raise GGUFError(f"{path.name} : version GGUF {version} non prise en charge")
+            raise GGUFError(tr(f"{path.name} : version GGUF {version} non prise en charge", f"{path.name}: GGUF version {version} is not supported"))
         n_tensors, n_kv = r.scalar("Q"), r.scalar("Q")
         kv = {}
         for _ in range(n_kv):
@@ -161,7 +163,7 @@ def _read_file(path: Path) -> tuple[dict, list[Tensor]]:
             kind = r.scalar("I")
             offset = r.scalar("Q")
             if kind not in GGML_TYPES:
-                raise GGUFError(f"{path.name} : type de tenseur inconnu ({kind}) pour {name}")
+                raise GGUFError(tr(f"{path.name} : type de tenseur inconnu ({kind}) pour {name}", f"{path.name}: unknown tensor type ({kind}) for {name}"))
             type_name, block, size = GGML_TYPES[kind]
             n = 1
             for d in shape:
@@ -173,7 +175,7 @@ def _read_file(path: Path) -> tuple[dict, list[Tensor]]:
             end += (f.tell() + align - 1) // align * align
             size = f.seek(0, 2)
             if size < end:
-                raise GGUFError(f"{path.name} : fichier incomplet, {size / 2**20:.1f} Mio sur {end / 2**20:.1f} (telechargement interrompu ?)")
+                raise GGUFError(tr(f"{path.name} : fichier incomplet, {size / 2**20:.1f} Mio sur {end / 2**20:.1f} (telechargement interrompu ?)", f"{path.name}: incomplete file, {size / 2**20:.1f} MiB out of {end / 2**20:.1f} (interrupted download?)"))
         return kv, tensors
 
 
@@ -194,13 +196,13 @@ def split_files(path: Path) -> list[Path]:
         return [path]
     number, count = int(m.group(1)), int(m.group(2))
     if not 1 <= number <= count:
-        raise GGUFError(f"{path.name} : numero de partie invalide")
+        raise GGUFError(tr(f"{path.name} : numero de partie invalide", f"{path.name}: invalid part number"))
     present = {f.name for f in path.parent.iterdir()} if path.parent.is_dir() else set()
     files = [_part(path, i) for i in range(1, count + 1)]
     missing = [f.name for f in files if f.name not in present]
     if missing:
-        more = f" et {len(missing) - 5} autres" if len(missing) > 5 else ""
-        raise GGUFError(f"modele incomplet, {len(missing)} partie(s) sur {count} manquante(s) : {', '.join(missing[:5])}{more}")
+        more = tr(f" et {len(missing) - 5} autres", f" and {len(missing) - 5} others") if len(missing) > 5 else ""
+        raise GGUFError(tr(f"modele incomplet, {len(missing)} partie(s) sur {count} manquante(s) : {', '.join(missing[:5])}{more}", f"incomplete model, {len(missing)} part(s) out of {count} missing: {', '.join(missing[:5])}{more}"))
     return files
 
 
@@ -211,20 +213,20 @@ def _read_parts(files: list[Path]) -> tuple[dict, list[Tensor]]:
         part, found = _read_file(f)
         count, number = part.get("split.count", 0), part.get("split.no", 0)
         if len(files) == 1 and count > 1:
-            raise GGUFError(f"{f.name} : partie {number + 1} d'un modele en {count} fichiers, renommee. Nom attendu : <modele>-{number + 1:05}-of-{count:05}.gguf")
+            raise GGUFError(tr(f"{f.name} : partie {number + 1} d'un modele en {count} fichiers, renommee. Nom attendu : <modele>-{number + 1:05}-of-{count:05}.gguf", f"{f.name}: part {number + 1} of a model in {count} files, renamed. Expected name: <model>-{number + 1:05}-of-{count:05}.gguf"))
         if len(files) > 1 and (count, number) != (len(files), i):
-            raise GGUFError(f"{f.name} : partie incompatible, ses metadonnees indiquent la partie {number + 1} sur {count}")
+            raise GGUFError(tr(f"{f.name} : partie incompatible, ses metadonnees indiquent la partie {number + 1} sur {count}", f"{f.name}: incompatible part, its metadata says part {number + 1} of {count}"))
         if i and part.get("general.architecture", kv.get("general.architecture")) != kv.get("general.architecture"):
-            raise GGUFError(f"{f.name} : partie incompatible, elle vient d'un autre modele")
+            raise GGUFError(tr(f"{f.name} : partie incompatible, elle vient d'un autre modele", f"{f.name}: incompatible part, it comes from another model"))
         twice = names.intersection(t.name for t in found)
         if twice:
-            raise GGUFError(f"{f.name} : partie incompatible, tenseur deja present dans une autre partie : {min(twice)}")
+            raise GGUFError(tr(f"{f.name} : partie incompatible, tenseur deja present dans une autre partie : {min(twice)}", f"{f.name}: incompatible part, tensor already present in another part: {min(twice)}"))
         names.update(t.name for t in found)
         tensors += found
         kv = kv or part
     expected = kv.get("split.tensors.count", len(tensors))
     if len(files) > 1 and expected != len(tensors):
-        raise GGUFError(f"parties incompatibles : {len(tensors)} tenseurs trouves, {expected} attendus")
+        raise GGUFError(tr(f"parties incompatibles : {len(tensors)} tenseurs trouves, {expected} attendus", f"incompatible parts: {len(tensors)} tensors found, {expected} expected"))
     return kv, tensors
 
 
@@ -239,7 +241,7 @@ def read_model(path: str | Path) -> Model:
     kv, tensors = _read_parts(files)
     arch = kv.get("general.architecture")
     if not arch:
-        raise GGUFError("architecture absente des metadonnees")
+        raise GGUFError(tr("architecture absente des metadonnees", "no architecture in the metadata"))
 
     def get(key, default=0):
         value = kv.get(f"{arch}.{key}", default)
@@ -252,10 +254,10 @@ def read_model(path: str | Path) -> Model:
         if not m:
             continue
         if len(t.shape) != 3:
-            raise GGUFError(f"{t.name} : dimensions inattendues {t.shape}")
+            raise GGUFError(tr(f"{t.name} : dimensions inattendues {t.shape}", f"{t.name}: unexpected dimensions {t.shape}"))
         layer = layers.setdefault(int(m.group(1)), {"n": t.shape[2], "bytes": 0, "types": []})
         if layer["n"] != t.shape[2]:
-            raise GGUFError(f"{t.name} : nombre d'experts incoherent")
+            raise GGUFError(tr(f"{t.name} : nombre d'experts incoherent", f"{t.name}: inconsistent number of experts"))
         layer["bytes"] += t.size // t.shape[2]
         layer["types"].append(t.type_name)
 

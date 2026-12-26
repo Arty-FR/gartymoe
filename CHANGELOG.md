@@ -12,4 +12,5 @@ First public version, experimental.
 - Memory computed by the engine before loading, including split GGUF files.
 - Optional learning from the sessions of the user, on the machine only: direct recording, or import of Hermes, OpenAI and ShareGPT histories.
 - Experimental support of one remote GPU through the RPC server of llama.cpp, for the `qwen4exp` architecture.
+- Interface and command line in English and French.
 - Several versions side by side, with a return to an older one.

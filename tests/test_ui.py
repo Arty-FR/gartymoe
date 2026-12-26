@@ -9,7 +9,7 @@ from unittest import mock
 
 import numpy as np
 
-from gartymoe import autotune, hardware, session
+from gartymoe import autotune, hardware, i18n, session
 from gartymoe.activity import DECODE, Activity
 from gartymoe.config import Config
 from gartymoe.gguf import read_model
@@ -189,6 +189,50 @@ class Window(unittest.TestCase):
             tab.forget()
         self.assertEqual(list(tab.sessions_folder().iterdir()), [])
         self.assertEqual(self.errors, [])
+        self.switch(app)
+
+    def switch(self, app):
+        """English and back: what was chosen and measured stays."""
+        def texts(w):
+            out = [str(w.cget("text"))] if "text" in w.keys() else []
+            return out + [t for c in w.winfo_children() for t in texts(c)]
+        self.addCleanup(i18n.set_language, "fr")
+        tab = app.start
+        tab.min_speed.set("")
+        tab.min_context.set("32K")
+        tab.level.set("approfondi")
+        tab.uses[0][1].set(False)
+        tab.select(next(r for r in tab.results if r.ok))
+        app.targets[0]["mib"].set(123.0)
+        app.activities[1]["weight"].set(2.5)
+        app.log_text.insert("end", "journal gardé")
+        results, chosen, plan = tab.results, tab.chosen, app.plan
+        with mock.patch.object(app, "live", [1]):
+            app.switch_language()
+        self.assertEqual((len(self.errors), i18n.language()), (1, "fr"))  # refused while a server runs
+        self.errors.clear()
+        app.switch_language()
+        self.root.update()
+        tab = app.start
+        self.assertEqual(self.errors, [])
+        shown = texts(self.root)
+        self.assertIn("Start the optimization", shown)
+        self.assertIn("Français", shown)
+        self.assertEqual([t for t in shown if any(c in t for c in "éèêàçù") and t != "Français"], [])
+        self.assertEqual([app.tabs.tab(i, "text") for i in range(3)], ["Start", "Experts", "Activities"])
+        self.assertEqual((tab.results, tab.chosen, app.plan), (results, chosen, plan))
+        self.assertEqual((tab.level.get(), tab.min_context.get(), tab.uses[0][1].get(), app.targets[0]["mib"].get(), app.activities[1]["weight"].get()), ("thorough", "32K", False, 123.0, 2.5))
+        self.assertEqual(tab.goals().level, "approfondi")
+        self.assertTrue(tab.summary.get().startswith("Choice"))
+        self.assertIn("journal gardé", app.log_text.get("1.0", "end"))
+        self.assertEqual(json.loads((app.folder / i18n.SETTINGS).read_text(encoding="utf-8"))["language"], "en")
+        app.mode.set("Frequency")
+        app.order.set("Rank")
+        app.draw()
+        app.switch_language()
+        self.root.update()
+        self.assertEqual((app.start.level.get(), self.errors), ("approfondi", []))
+        self.assertIn("Lancer l'optimisation", texts(self.root))
 
 
 if __name__ == "__main__":

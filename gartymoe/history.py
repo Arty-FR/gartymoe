@@ -16,6 +16,7 @@ import numpy as np
 
 from .activity import DECODE, PREFILL, TRACE_HEADER, Activity, ActivityError, _Builder, trace_header
 from .config import Config
+from .i18n import tr
 from .session import _post, server
 from .system import engine_path
 
@@ -140,13 +141,13 @@ def read_history(path: str | Path) -> list[Session]:
                 except ValueError:
                     bad += 1
         if not items or bad > 1:  # the last line can be cut
-            raise HistoryError(f"{path.name} : ce n'est pas un historique JSON ou JSONL lisible") from None
+            raise HistoryError(tr(f"{path.name} : ce n'est pas un historique JSON ou JSONL lisible", f"{path.name}: not a readable JSON or JSONL history")) from None
     items = [d for d in items if isinstance(d, dict)]
     found = [s for d in items if (s := _session(d, stamp))]
     if not found and (s := _session({"messages": items}, stamp)):
         found = [s]
     if not found:
-        raise HistoryError(f"{path.name} : aucune session avec des reponses dans ce fichier")
+        raise HistoryError(tr(f"{path.name} : aucune session avec des reponses dans ce fichier", f"{path.name}: no session with answers in this file"))
     return sorted({s.key: s for s in found}.values(), key=lambda s: s.started)
 
 
@@ -172,11 +173,11 @@ def answer_marks(port: int) -> tuple[str, str]:
     whole = render([{"role": "user", "content": "AAA"}, {"role": "assistant", "content": "XMARKX"}, {"role": "user", "content": "BBB"}])
     head, found, tail = whole.partition("XMARKX")
     if not found or not head.startswith(before):
-        raise HistoryError("gabarit de conversation non reconnu")
+        raise HistoryError(tr("gabarit de conversation non reconnu", "chat template not recognized"))
     start = head[len(before):].split("<think>")[0].split("\n")[0]
     end = tail[:tail.find(">") + 1] if ">" in tail else tail.split("BBB")[0]
     if not start or not end:
-        raise HistoryError("gabarit de conversation non reconnu")
+        raise HistoryError(tr("gabarit de conversation non reconnu", "chat template not recognized"))
     return start, end
 
 
@@ -218,7 +219,7 @@ def replayed(data: bytes, masks: list[np.ndarray], model: dict):
                         yield used, read
                     current += 1
                     if current >= len(masks):
-                        raise ActivityError("rejeu : trop de sessions dans la trace")
+                        raise ActivityError(tr("rejeu : trop de sessions dans la trace", "replay: too many sessions in the trace"))
                     index = (np.cumsum(masks[current]) - 1) // PASS_TOKENS
                     used, read = np.zeros((index[-1] + 1, n_main, n_expert), bool), np.zeros((n_main, n_expert), np.uint64)
                 last = first
@@ -226,11 +227,11 @@ def replayed(data: bytes, masks: list[np.ndarray], model: dict):
                 continue
             mask = masks[current][first:first + rows]
             if len(mask) < rows or ids.size and ids.max() >= n_expert:
-                raise ActivityError("rejeu : la trace ne correspond pas aux tokens envoyes")
+                raise ActivityError(tr("rejeu : la trace ne correspond pas aux tokens envoyes", "replay: the trace does not match the tokens that were sent"))
             used[np.repeat(index[first:first + rows][mask], n_used), il, ids[mask].ravel()] = True
             read[il] += np.bincount(ids[~mask].ravel(), minlength=n_expert).astype(np.uint64)
     if current + 1 != len(masks):
-        raise ActivityError(f"rejeu : {current + 1} session(s) dans la trace au lieu de {len(masks)}")
+        raise ActivityError(tr(f"rejeu : {current + 1} session(s) dans la trace au lieu de {len(masks)}", f"replay: {current + 1} session(s) in the trace instead of {len(masks)}"))
     yield used, read
 
 
@@ -244,7 +245,7 @@ def replay(config: Config, model: dict, sessions: list[Session], folder: Path, m
     folder.mkdir(parents=True, exist_ok=True)
     config = config.copy()
     if config.get("--rpc"):
-        raise HistoryError("rejeu refuse avec un GPU distant : les sessions ne quittent pas cette machine")
+        raise HistoryError(tr("rejeu refuse avec un GPU distant : les sessions ne quittent pas cette machine", "replay refused with a remote GPU: the sessions do not leave this machine"))
     limit = min(max_tokens, int(config.get("-c", "0") or 0) - 64 if config.get("-c") else max_tokens)
     trace, log = folder.resolve() / "rejeu.tmp", folder.resolve() / "rejeu.log"
     trace.unlink(missing_ok=True)
@@ -257,19 +258,19 @@ def replay(config: Config, model: dict, sessions: list[Session], folder: Path, m
                 try:
                     text = _post(port, "/apply-template", {"messages": s.messages, "add_generation_prompt": False})["prompt"]
                 except OSError:  # the template refuses the order of the messages
-                    progress(f"[{i}/{len(sessions)}] session ignoree : le gabarit du modele refuse sa forme")
+                    progress(tr(f"[{i}/{len(sessions)}] session ignoree : le gabarit du modele refuse sa forme", f"[{i}/{len(sessions)}] session ignored: the template of the model refuses its form"))
                     continue
                 ids, pieces = _pieces(port, text)
                 mask = answer_mask(text, pieces, start, end)[-limit:]
                 if mask.sum() < 20 * PASS_TOKENS:
-                    progress(f"[{i}/{len(sessions)}] session ignoree : reponses trop courtes")
+                    progress(tr(f"[{i}/{len(sessions)}] session ignoree : reponses trop courtes", f"[{i}/{len(sessions)}] session ignored: answers too short"))
                     continue
                 t0 = time.monotonic()
                 _post(port, "/completion", {"prompt": ids[-limit:], "n_predict": 1, "cache_prompt": False})
                 seconds, total = seconds + time.monotonic() - t0, total + len(mask)
                 masks.append(mask)
                 done.append(s)
-                progress(f"[{i}/{len(sessions)}] {len(mask)} tokens relus dont {int(mask.sum())} de reponse, {total / seconds:.0f} tokens/s")
+                progress(tr(f"[{i}/{len(sessions)}] {len(mask)} tokens relus dont {int(mask.sum())} de reponse, {total / seconds:.0f} tokens/s", f"[{i}/{len(sessions)}] {len(mask)} tokens read again, {int(mask.sum())} of them from answers, {total / seconds:.0f} tokens/s"))
             time.sleep(1.5)  # the trace is flushed every second
             _post(port, "/completion", {"prompt": "a", "n_predict": 1, "cache_prompt": False})
         if not done:

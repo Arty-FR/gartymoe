@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .i18n import tr
+
 FORMAT, VERSION = "moe-activity", 1
 PREFILL, DECODE = 0, 1
 TRACE_HEADER = 24
@@ -61,12 +63,12 @@ class Activity:
             with np.load(path, allow_pickle=False) as z:
                 header = json.loads(z["header"].tobytes())
                 if header.get("format") != FORMAT or header.get("version") != VERSION:
-                    raise ActivityError(f"{path} : profil d'activite de version inconnue")
+                    raise ActivityError(tr(f"{path} : profil d'activite de version inconnue", f"{path}: activity profile of an unknown version"))
                 return cls(header["model"], z["counts"], z["used"], z["phase"], z["tokens"], z["group"], header["meta"])
         except (OSError, KeyError, ValueError) as e:
             if isinstance(e, ActivityError):
                 raise
-            raise ActivityError(f"{path} : profil d'activite illisible ({e})") from e
+            raise ActivityError(tr(f"{path} : profil d'activite illisible ({e})", f"{path}: unreadable activity profile ({e})")) from e
 
 
 class _Builder:
@@ -91,7 +93,7 @@ class _Builder:
 
     def finish(self, model: dict, meta: dict) -> Activity:
         if not self.rows:
-            raise ActivityError("aucune passe du modele principal dans la trace")
+            raise ActivityError(tr("aucune passe du modele principal dans la trace", "no pass of the main model in the trace"))
         used, phase, tokens, group = zip(*self.rows)
         by_request = np.stack(self.requests)
         return Activity(model, by_request.sum(0), np.stack(used), np.array(phase, np.uint8), np.array(tokens, np.uint16), np.array(group, np.uint32),
@@ -100,12 +102,12 @@ class _Builder:
 
 def trace_header(data: bytes, model: dict, name: str = "trace") -> None:
     if data[:8] != b"MOETRACE" or len(data) < TRACE_HEADER:
-        raise ActivityError(f"{name} : ce n'est pas une trace d'experts")
+        raise ActivityError(tr(f"{name} : ce n'est pas une trace d'experts", f"{name}: not a trace of experts"))
     version, n_layer_all, n_expert, _ = struct.unpack_from("<4I", data, 8)
     if version != 1:
-        raise ActivityError(f"{name} : version de trace {version} inconnue")
+        raise ActivityError(tr(f"{name} : version de trace {version} inconnue", f"{name}: unknown trace version {version}"))
     if n_layer_all != model["n_layer"] or n_expert != model["n_expert"]:
-        raise ActivityError(f"{name} : la trace vient d'un autre modele")
+        raise ActivityError(tr(f"{name} : la trace vient d'un autre modele", f"{name}: the trace comes from another model"))
 
 
 def trace_records(data: bytes, pos: int, n_layer_all: int, n_expert: int):
@@ -123,7 +125,7 @@ def trace_records(data: bytes, pos: int, n_layer_all: int, n_expert: int):
             ids = np.frombuffer(data, "<u2", rows * n_used, p + 6)
             p += 6 + 2 * rows * n_used
             if il >= n_layer_all or (len(ids) and ids.max() >= n_expert):
-                raise ActivityError("trace d'experts : enregistrement invalide")
+                raise ActivityError(tr("trace d'experts : enregistrement invalide", "trace of experts: invalid record"))
             table[il] += np.bincount(ids, minlength=n_expert).astype(np.uint32)
         yield end, n_tokens, n_outputs, first, table
         pos = end
@@ -154,13 +156,13 @@ def read_legacy_csv(path: str | Path, model: dict, max_passes: int = 6000) -> Ac
     n_main, n_expert, n_used = model["n_layer"] - model["n_auxiliary"], model["n_expert"], model["n_expert_used"]
     with open(path, "rb") as f:
         if f.readline().strip() != b"layer,expert,count":
-            raise ActivityError(f"{path} : en-tete CSV inattendu")
+            raise ActivityError(tr(f"{path} : en-tete CSV inattendu", f"{path}: unexpected CSV header"))
         text = f.read()
     text = text[:text.rfind(b"\n") + 1]
     v = np.array(text.replace(b"\r", b"").replace(b"\n", b",").rstrip(b",").split(b","), dtype=np.int64).reshape(-1, 3)
     v = v[v[:, 0] < n_main]
     if len(v) == 0 or v.min() < 0 or v[:, 1].max() >= n_expert:
-        raise ActivityError(f"{path} : contenu incompatible avec le modele")
+        raise ActivityError(tr(f"{path} : contenu incompatible avec le modele", f"{path}: the content does not match the model"))
     # the old profiler writes the same block several times (one per view of the tensor): keep the first one
     block = np.cumsum(np.r_[True, (np.diff(v[:, 0]) != 0) | (np.diff(v[:, 1]) <= 0)]) - 1
     layer = v[np.r_[True, np.diff(block) > 0], 0]
@@ -182,10 +184,10 @@ def read_legacy_csv(path: str | Path, model: dict, max_passes: int = 6000) -> Ac
 def merge(parts: list[tuple[Activity, float]], max_passes: int = 6000) -> Activity:
     """Weighted mix of activities. The weight is the share of the tokens, whatever the length of each profile."""
     if not parts or sum(w for _, w in parts) <= 0 or any(w < 0 for _, w in parts):
-        raise ActivityError("poids invalides")
+        raise ActivityError(tr("poids invalides", "invalid weights"))
     first = parts[0][0]
     if any(a.model["fingerprint"] != first.model["fingerprint"] for a, _ in parts):
-        raise ActivityError("les profils viennent de modeles differents")
+        raise ActivityError(tr("les profils viennent de modeles differents", "the profiles come from different models"))
     total = sum(w for _, w in parts)
     counts = np.zeros(first.counts.shape, np.float64)
     picks, offset = [], 0
