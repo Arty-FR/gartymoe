@@ -33,7 +33,7 @@ The time per pass is the fair comparison: the texts differ, so MTP does not acce
 
 Windows 10 or 11 (64-bit), an NVIDIA GeForce GTX 16, RTX 20 or newer, driver 580 or newer, a processor with AVX2.
 
-1. Download the archive from the Releases page and compare its SHA-256.
+1. Download the archive from the [Releases page](../../releases) and compare its SHA-256.
 2. Extract **all** of it, for example to `D:\GartyMoE`.
 3. Start `GartyMoE.exe`.
 
@@ -57,11 +57,12 @@ GartyMoE helps when the experts do not all fit on one GPU. If the whole model fi
 - An expert computed by the processor rounds differently from a GPU: the generated text can differ. The difference was the same as with another micro-batch size.
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
-- Nothing was run on Linux or with a GPU that is not from NVIDIA.
+- Linux: the automatic tests of the application pass on Ubuntu, without a GPU or a real model. The engine and the speed were never tested there, and there is no Linux package.
+- Nothing was run with a GPU that is not from NVIDIA.
 
 ## Privacy
 
-GartyMoE sends nothing over the internet. Learning is off by default, reads the files that you choose, never runs a tool of an imported session, and keeps only numbers of experts, never the text. See [SECURITY.md](SECURITY.md).
+GartyMoE sends nothing over the internet. Only a remote GPU that you configure receives data, on your local network. Learning is off by default, reads the files that you choose, never runs a tool of an imported session, and keeps only numbers of experts, never the text. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 

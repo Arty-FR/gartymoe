@@ -33,7 +33,7 @@ La durée d'une passe est la comparaison juste : les textes diffèrent, donc le 
 
 Il faut Windows 10 ou 11 (64 bits), une NVIDIA GeForce GTX 16, RTX 20 ou plus récente, un pilote 580 ou plus récent et un processeur avec AVX2.
 
-1. Téléchargez l'archive depuis la page Releases et comparez son SHA-256.
+1. Téléchargez l'archive depuis la [page Releases](../../releases) et comparez son SHA-256.
 2. Extrayez **tout** son contenu, par exemple dans `D:\GartyMoE`.
 3. Lancez `GartyMoE.exe`.
 
@@ -57,11 +57,12 @@ GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le m
 - Un expert calculé par le processeur n'arrondit pas comme une carte graphique : le texte généré peut différer. L'écart était le même qu'avec une autre taille de micro-lot.
 - Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
 - Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
-- Rien n'a été essayé sous Linux ni avec une carte d'une autre marque que NVIDIA.
+- Linux : les tests automatiques de l'application passent sous Ubuntu, sans carte graphique ni vrai modèle. Le moteur et la vitesse n'y ont jamais été essayés, et il n'existe pas de paquet Linux.
+- Rien n'a été essayé avec une carte d'une autre marque que NVIDIA.
 
 ## Vie privée
 
-GartyMoE n'envoie rien sur Internet. L'apprentissage est désactivé par défaut, lit les fichiers que vous choisissez, n'exécute jamais un outil d'une session importée et ne garde que des numéros d'experts, jamais le texte. Voir [SECURITY.md](SECURITY.md).
+GartyMoE n'envoie rien sur Internet. Seule une carte distante que vous configurez reçoit des données, sur votre réseau local. L'apprentissage est désactivé par défaut, lit les fichiers que vous choisissez, n'exécute jamais un outil d'une session importée et ne garde que des numéros d'experts, jamais le texte. Voir [SECURITY.md](SECURITY.md).
 
 ## Crédits
 
