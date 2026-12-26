@@ -9,6 +9,7 @@ GartyMoE is distributed under the MIT License (`LICENSE`). It uses the software 
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | in the engine | MIT |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | in the engine | MIT |
 | [subprocess.h](https://github.com/sheredom/subprocess.h) | in the engine | public domain |
+| [stb_image](https://github.com/nothings/stb), [miniaudio](https://miniaud.io) | in `mtmd.dll` of the engine | MIT, MIT No Attribution |
 | xxHash, sha256, sha1, rotate-bits | in the engine | see `licenses/` and the headers in llama.cpp |
 | [Python](https://www.python.org) and Tcl/Tk | Windows package | PSF License, Tcl/Tk License |
 | [NumPy](https://numpy.org) and the libraries it contains | arrays | BSD-3-Clause, see `licenses/` of the package |

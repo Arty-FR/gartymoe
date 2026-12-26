@@ -1,72 +1,68 @@
 # GartyMoE
 
-Place les experts d'un modèle MoE sur plusieurs GPU, la mémoire système ou un GPU distant, selon l'usage réel qu'en font vos activités. Le routeur, la quantification et le contexte du modèle ne changent pas.
+**Smarter expert placement. Faster local AI.** · [Français](README.fr.md)
 
-État : en développement. Il faut le moteur llama.cpp modifié fourni avec le projet. Seule l'architecture `qwen4exp` a été validée avec un vrai modèle. 70 autres architectures MoE sont acceptées avec un avertissement : leurs calculs ont été vérifiés sur de petits modèles de test, leur vitesse n'a pas été mesurée.
+GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It observes which experts your work really uses, puts them on the fastest devices, leaves the others in system memory, and measures the result on your machine.
 
-## Installation
+The router, the quantization, the context and the number of experts per token are never changed.
 
-Python 3.10 ou plus récent.
+> **Experimental, version 0.1.0.** Windows only for now, and the interface is in French. Speed was measured on one machine with one model.
 
-```
-pip install .
-```
+## What it does
 
-## Application
+1. Choose a GGUF model (any part of a split model), your uses and a goal between speed and context.
+2. GartyMoE computes the memory, records the experts that are used, then starts the server with a few settings and measures them.
+3. A chart shows the best compromises. One click starts the server, with an OpenAI compatible API and the llama.cpp web page, or saves a `.bat` file.
 
-```
-python -m gartymoe ui lancement.bat
-```
+It can also learn from your own sessions, on your machine only and only if you ask for it.
 
-1. Ouvrir le BAT qui lance `llama-server`. Il n'est jamais modifié.
-2. Onglet Activités : cocher, pondérer, enregistrer.
-3. Onglet Placement : donner la mémoire réservée aux experts sur chaque périphérique, calculer, créer un nouveau BAT.
-4. Onglet Mesures : comparer avec la configuration d'origine.
-5. Onglet Experts : suivre les activations réelles du serveur.
+## Results
 
-## Apprendre de ses sessions
+RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Windows 11. Qwen4 35B A3B (`qwen4exp`) in IQ4_XS, KV cache in Q8_0, MTP with 2 tokens. Five short prompts of 512 generated tokens, absent from the profiling.
 
-Désactivé par défaut. Tout reste sur la machine, et aucun texte n'est enregistré : seulement les numéros des experts utilisés.
+| Context | | llama.cpp, tuned by hand | GartyMoE | Time per pass |
+|---:|---|---:|---:|---:|
+| 393,216 | speed | 51.9 t/s | **75.1 t/s** | |
+| | one pass | 40.5 ms | **32.1 ms** | **1.26x faster** |
+| 1,048,576 | speed | 19.3 t/s | **37.3 t/s** | |
+| | one pass | 110.0 ms | **58.0 ms** | **1.90x faster** |
 
-- **Sessions futures :** cocher « Apprendre de mes sessions » avant de créer le lanceur ou de lancer le serveur. Le moteur note une passe sur 16. Coût mesuré sur la machine de développement : environ 0,5 % de vitesse.
-- **Sessions passées :** « Importer des sessions... », ou la commande `learn`. Formats : `hermes sessions export fichier.jsonl` (Hermes Agent), trajectoires Hermes, messages OpenAI, ShareGPT. Le modèle relit le texte ; les appels d'outils ne sont jamais exécutés. Refusé avec un GPU distant.
-- **Contrôle :** les sessions les plus récentes servent à vérifier le placement calculé avec les autres. Sans gain net estimé, les utilisations cochées sont gardées.
-- « Effacer mes sessions » supprime tout ce qui a été appris pour ce modèle.
+The time per pass is the fair comparison: the texts differ, so MTP does not accept the same number of tokens. The context is reserved but not filled; a full context is slower for both. "llama.cpp" is the same program without the options of GartyMoE. Method, other settings and limits: [benchmarks/README.md](benchmarks/README.md).
 
-## Ligne de commande
+## Install
 
-```
-python -m gartymoe inspect modele.gguf
-python -m gartymoe devices chemin/llama-server
-python -m gartymoe profile lancement.bat applications agent -o profils
-python -m gartymoe profile lancement.bat applications agent --part validation -o profils
-python -m gartymoe optimize modele.gguf profils/applications.npz=70 profils/agent.npz=30 --target CUDA0=8000 --target CUDA1=6300 --target CPU=8000 -o plan.json
-python -m gartymoe learn lancement.bat export-hermes.jsonl --dry-run -o donnees
-python -m gartymoe launcher lancement.bat --plan plan.json --server chemin/llama-server -o nouveau.bat
-```
+Windows 10 or 11 (64-bit), an NVIDIA GeForce GTX 16, RTX 20 or newer, driver 580 or newer, a processor with AVX2.
 
-Fichiers : un **profil d'activité** (`.npz`) décrit l'usage des experts et peut servir sur une autre machine avec le même modèle. Un **plan** (`.json`) associe chaque expert à un périphérique. Le fichier `.placement` est la version lue par le moteur.
+1. Download the archive from the Releases page and compare its SHA-256.
+2. Extract **all** of it, for example to `D:\GartyMoE`.
+3. Start `GartyMoE.exe`.
 
-## Variables du moteur
+Nothing to compile, and neither Python nor CUDA to install. The files are not signed: Windows can show a warning. To remove GartyMoE, delete its folder, and `%LOCALAPPDATA%\GartyMoE` for your profiles and results.
 
-| Variable | Rôle |
+From the sources: `pip install .`, compile the engine ([engine/README.md](engine/README.md)), then `gartymoe ui`. `gartymoe --help` lists the commands.
+
+## Models
+
+| | |
 |---|---|
-| `LLAMA_EXPERT_PLACEMENT` | fichier `.placement` |
-| `LLAMA_EXPERT_PARALLEL` | calcul simultané des groupes d'experts (activé par défaut avec un placement) |
-| `LLAMA_EXPERT_PARTIAL_SUM` | chaque périphérique envoie une somme au lieu d'une sortie par expert (désactivé par défaut) |
-| `LLAMA_EXPERT_TRACE` | trace binaire des experts choisis : un fichier, ou un dossier qui reçoit un fichier par lancement |
-| `LLAMA_EXPERT_TRACE_EVERY` | une passe enregistrée sur n (1 par défaut) |
-| `LLAMA_EXPERT_STATS` | temps et attentes par passe, en CSV |
+| Measured with a real model | `qwen4exp` |
+| Calculations checked on small generated models, speed not measured | 70 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Refused with an explanation | dense models and other architectures |
 
-## Limites connues
+GartyMoE helps when the experts do not all fit on one GPU. If the whole model fits on one GPU, use llama.cpp directly.
 
-- Un expert placé sur le CPU n'est pas calculé avec les mêmes arrondis que sur un GPU : le texte généré peut différer. L'écart mesuré est du même ordre que celui d'un changement de taille de lot.
-- Un seul périphérique RPC.
-- Le RPC de llama.cpp n'est ni chiffré ni authentifié : ne pas l'exposer hors du réseau local.
-- Une trace décrit les choix du routeur, pas le texte. Les prompts importés restent sur la machine.
+## Limits
 
-## Tests
+- A placement made for one use can be slower for another one.
+- An expert computed by the processor rounds differently from a GPU: the generated text can differ. The difference was the same as with another micro-batch size.
+- A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
+- A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
+- Nothing was run on Linux or with a GPU that is not from NVIDIA.
 
-```
-python -m unittest discover -t . -s tests
-```
+## Privacy
+
+GartyMoE sends nothing over the internet. Learning is off by default, reads the files that you choose, never runs a tool of an imported session, and keeps only numbers of experts, never the text. See [SECURITY.md](SECURITY.md).
+
+## Credits
+
+The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) with a patch. GartyMoE is an independent project, not endorsed by ggml-org. MIT License, other licenses in [THIRD-PARTY.md](THIRD-PARTY.md).

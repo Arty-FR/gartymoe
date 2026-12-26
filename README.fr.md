@@ -1,0 +1,68 @@
+# GartyMoE
+
+**Smarter expert placement. Faster local AI.** · [English](README.md)
+
+GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graphiques que vous avez déjà. Il observe quels experts vos usages sollicitent vraiment, place ceux-là sur les périphériques les plus rapides, laisse les autres en mémoire vive, puis mesure le résultat sur votre machine.
+
+Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
+
+> **Version expérimentale 0.1.0.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
+
+## Ce que fait l'application
+
+1. Vous choisissez un modèle GGUF (n'importe quelle partie d'un modèle fractionné), vos usages et un objectif entre vitesse et contexte.
+2. GartyMoE calcule la mémoire, relève les experts utilisés, puis lance le serveur avec quelques réglages et les mesure.
+3. Un graphique montre les meilleurs compromis. Un clic lance le serveur, avec une API compatible OpenAI et la page web de llama.cpp, ou enregistre un fichier `.bat`.
+
+L'application peut aussi apprendre de vos propres sessions, uniquement sur votre machine et seulement si vous le demandez.
+
+## Résultats
+
+RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Windows 11. Qwen4 35B A3B (`qwen4exp`) en IQ4_XS, cache KV en Q8_0, MTP à 2 tokens. Cinq prompts courts de 512 tokens générés, absents du profilage.
+
+| Contexte | | llama.cpp réglé à la main | GartyMoE | Durée d'une passe |
+|---:|---|---:|---:|---:|
+| 393 216 | vitesse | 51,9 t/s | **75,1 t/s** | |
+| | une passe | 40,5 ms | **32,1 ms** | **1,26 fois plus rapide** |
+| 1 048 576 | vitesse | 19,3 t/s | **37,3 t/s** | |
+| | une passe | 110,0 ms | **58,0 ms** | **1,90 fois plus rapide** |
+
+La durée d'une passe est la comparaison juste : les textes diffèrent, donc le MTP n'accepte pas le même nombre de tokens. Le contexte est réservé mais pas rempli ; un contexte plein est plus lent dans les deux cas. « llama.cpp » est le même programme sans les options de GartyMoE. Méthode, autres réglages et limites : [benchmarks/README.md](benchmarks/README.md) (en anglais).
+
+## Installation
+
+Il faut Windows 10 ou 11 (64 bits), une NVIDIA GeForce GTX 16, RTX 20 ou plus récente, un pilote 580 ou plus récent et un processeur avec AVX2.
+
+1. Téléchargez l'archive depuis la page Releases et comparez son SHA-256.
+2. Extrayez **tout** son contenu, par exemple dans `D:\GartyMoE`.
+3. Lancez `GartyMoE.exe`.
+
+Il n'y a rien à compiler, et ni Python ni CUDA à installer. Les fichiers ne sont pas signés : Windows peut afficher un avertissement. Pour supprimer GartyMoE, effacez son dossier, ainsi que `%LOCALAPPDATA%\GartyMoE` pour vos profils et vos résultats.
+
+Depuis les sources : `pip install .`, compilez le moteur ([engine/README.md](engine/README.md)), puis `gartymoe ui`. `gartymoe --help` liste les commandes.
+
+## Modèles
+
+| | |
+|---|---|
+| Mesuré avec un vrai modèle | `qwen4exp` |
+| Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 70 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Refusés avec une explication | les modèles denses et les autres architectures |
+
+GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le modèle entier tient sur une seule carte, utilisez directement llama.cpp.
+
+## Limites
+
+- Un placement fait pour un usage peut être plus lent pour un autre.
+- Un expert calculé par le processeur n'arrondit pas comme une carte graphique : le texte généré peut différer. L'écart était le même qu'avec une autre taille de micro-lot.
+- Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
+- Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
+- Rien n'a été essayé sous Linux ni avec une carte d'une autre marque que NVIDIA.
+
+## Vie privée
+
+GartyMoE n'envoie rien sur Internet. L'apprentissage est désactivé par défaut, lit les fichiers que vous choisissez, n'exécute jamais un outil d'une session importée et ne garde que des numéros d'experts, jamais le texte. Voir [SECURITY.md](SECURITY.md).
+
+## Crédits
+
+Le moteur est [llama.cpp](https://github.com/ggml-org/llama.cpp) avec un correctif. GartyMoE est un projet indépendant, non approuvé par ggml-org. Licence MIT, autres licences dans [THIRD-PARTY.md](THIRD-PARTY.md).

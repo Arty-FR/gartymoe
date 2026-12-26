@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .system import FLAGS
 
 # options of llama-server that the tool does not know, with their number of values
 SERVER_ONLY = {"--host": 1, "--port": 1, "--metrics": 0, "--jinja": 0, "--parallel": 1, "--no-warmup": 0, "--spec-draft-n-max": 1, "--spec-draft-n-min": 1,

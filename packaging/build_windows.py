@@ -145,7 +145,7 @@ def main() -> int:
         raise SystemExit("compilation Python incomplete")
     engine = v / "engine"
     engine.mkdir()
-    for p in [args.engine / n for n in ENGINE] + sorted(q for q in args.engine.glob("*.dll") if "perplexity" not in q.name and q.name != "mtmd.dll"):
+    for p in [args.engine / n for n in ENGINE] + sorted(q for q in args.engine.glob("*.dll") if "perplexity" not in q.name):
         shutil.copyfile(p, engine / p.name)
     for name in ("cublas64_13.dll", "cublasLt64_13.dll"):
         shutil.copyfile(args.cuda / name, engine / name)
@@ -159,6 +159,13 @@ def main() -> int:
     for i, f in enumerate(f for f in importlib.metadata.files("numpy") or [] if ".dist-info/licenses/" in f.as_posix() or f.name == "LICENSE.txt"):
         shutil.copyfile(f.locate(), licenses / f"numpy-{i}.txt")
     shutil.copyfile(args.cuda.parents[1] / "EULA.txt", licenses / "NVIDIA-CUDA-EULA.txt")
+    # every program must start without the tools of this machine: a missing DLL stops the build here
+    system = os.environ["SystemRoot"]
+    clean = {"SystemRoot": system, "TEMP": os.environ["TEMP"], "PATH": f"{system}\\System32"}
+    for command in [[engine / n, "--list-devices" if n == "llama-server.exe" else "--help"] for n in ENGINE] + [[v / "runtime/gartymoe-cli.exe", "-m", "gartymoe", "--version"]]:
+        r = subprocess.run(list(map(str, command)), env=clean, capture_output=True, timeout=120)
+        if r.returncode:
+            raise SystemExit(f"{command[0].name} ne demarre pas dans le paquet : code {r.returncode & 0xffffffff:#x}")
     files = sorted(p for p in v.rglob("*") if p.is_file())
     with open(v / "SHA256SUMS", "w", encoding="utf-8", newline="\n") as f:
         for p in files:
@@ -178,7 +185,7 @@ def main() -> int:
         with open(path, "rb") as f:
             while block := f.read(1 << 20):
                 h.update(block)
-        path.with_name(path.name + ".sha256").write_text(f"{h.hexdigest()}  {path.name}\n", encoding="ascii")
+        path.with_name(path.name + ".sha256").write_text(f"{h.hexdigest()}  {path.name}\n", encoding="ascii", newline="\n")
         print(f"{path.name} : {path.stat().st_size / 2**20:.0f} Mio")
     return 0
 

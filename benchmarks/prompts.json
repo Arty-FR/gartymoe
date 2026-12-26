@@ -1,0 +1,7 @@
+[
+  {"id": "code-ts", "prompt": "Écris en TypeScript une file de tâches avec priorités, relances et annulation, puis les tests unitaires."},
+  {"id": "maths", "prompt": "Une urne contient 5 boules rouges et 7 bleues. On en tire 4 sans remise. Calcule la loi du nombre de rouges, son espérance et sa variance, étape par étape."},
+  {"id": "redaction", "prompt": "Rédige une nouvelle qui se passe dans un phare breton pendant une tempête d'hiver."},
+  {"id": "outils", "prompt": "Tu es un agent qui dispose des outils lire_fichier, chercher_texte et executer_commande. Décris, appel par appel, comment tu trouves pourquoi un site web renvoie une erreur 502 depuis ce matin."},
+  {"id": "traduction", "prompt": "Explain in English how a refrigerator moves heat, then translate your explanation into French and Spanish."}
+]
