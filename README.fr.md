@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.1.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
+> **Version expérimentale 0.1.2.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec un seul modèle.
 
 ## Ce que fait l'application
 
@@ -58,6 +58,7 @@ GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le m
 - Un placement fait pour un usage peut être plus lent pour un autre.
 - Un expert calculé par le processeur n'arrondit pas comme une carte graphique : le texte généré peut différer. L'écart était le même qu'avec une autre taille de micro-lot.
 - Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
+- Un agent sur une autre machine : choisissez « Réseau local » avant de lancer le serveur, puis donnez à l'agent l'adresse et la clé affichées dans la fenêtre. Ce n'est pas chiffré : réseau local de confiance uniquement.
 - Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
 - Linux : seuls les tests automatiques de l'application tournent sous Ubuntu, sans carte graphique ni vrai modèle ; l'onglet Actions montre leur résultat. Le moteur et la vitesse n'y ont jamais été essayés, et il n'existe pas de paquet Linux.
 - Rien n'a été essayé avec une carte d'une autre marque que NVIDIA.

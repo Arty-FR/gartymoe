@@ -10,6 +10,7 @@ import json
 import math
 import os
 import platform
+import re
 import shlex
 import socket
 import subprocess
@@ -464,13 +465,17 @@ def open_launcher(path: str | Path) -> None:
         subprocess.Popen(["sh", str(path)], stdin=subprocess.DEVNULL, start_new_session=True)
 
 
-def write_launcher(result: Result, output: str | Path, env: dict[str, str] | None = None) -> Path:
-    """env: more variables for the server."""
+def write_launcher(result: Result, output: str | Path, env: dict[str, str] | None = None, host: str = "") -> Path:
+    """env: more variables for the server. host: replaces the address that the server listens on."""
     if not result.launcher:
         raise AutotuneError(tr("ce resultat n'a pas de lanceur", "this result has no launcher"))
     output = Path(output)
     with open(result.launcher, encoding="utf-8", newline="") as f:
         text = f.read()
+    if host:
+        text, n = re.subn(r"(\s--host[\s\\^]+)[^\s\\^]+", lambda m: m[1] + host, text)
+        if not n:
+            raise AutotuneError(tr("lanceur de forme inattendue", "launcher with an unexpected form"))
     if env:
         if output.suffix == ".sh":
             start, lines = "set -e\n", [f"export {k}={shlex.quote(v)}\n" for k, v in env.items()]

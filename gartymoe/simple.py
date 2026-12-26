@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import secrets
 import socket
 import tkinter as tk
 from pathlib import Path
@@ -11,10 +12,10 @@ from tkinter import filedialog, messagebox, ttk
 from . import autotune, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
-from .gguf import read_model
+from .gguf import read_model, short_name
 from .i18n import SETTINGS, number, thousands, tr
 from .placement import Plan, PlacementError
-from .system import default_server
+from .system import default_server, lan_address
 
 INK, MUTED, GRID, SURFACE, BLUE, GRAY, RED = "#191919", "#666666", "#e6e6e6", "#ffffff", "#257de0", "#a6a6a6", "#c62f2f"
 
@@ -218,6 +219,18 @@ class StartTab:
         self.buttons = [ttk.Button(bar, text=tr("Lancer le serveur", "Start the server"), command=self.launch, state="disabled"), ttk.Button(bar, text=tr("Enregistrer le lanceur...", "Save the launcher..."), command=self.export, state="disabled")]
         for b in self.buttons:
             b.pack(side="left", padx=(0, 8))
+        network = ttk.Frame(right)
+        network.pack(fill="x", pady=(0, 8))
+        self.lan = tk.BooleanVar(value=bool(self.settings.get("lan")))
+        ttk.Label(network, text=tr("Qui peut utiliser le serveur :", "Who can use the server:")).pack(side="left")
+        for text, value in ((tr("Ce PC seulement", "This PC only"), False), (tr("Réseau local", "Local network"), True)):
+            ttk.Radiobutton(network, text=text, variable=self.lan, value=value, command=self.set_access).pack(side="left", padx=(10, 0))
+        self.lan_frame = ttk.Frame(network)
+        self.lan_text = tk.StringVar()
+        ttk.Entry(self.lan_frame, textvariable=self.lan_text, state="readonly", width=62).pack(side="left", padx=(14, 0))
+        self.lan_note = ttk.Label(right, foreground=MUTED, justify="left", wraplength=780, text=tr(
+            "Donnez l'adresse et la clé au programme de l'autre appareil. Si Windows pose la question au lancement, autorisez les réseaux privés.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
+            "Give the address and the key to the program of the other device. If Windows asks at the start, allow private networks.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
         self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
         ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
         self.forget_button = ttk.Button(bar, text=tr("Effacer mes sessions", "Erase my sessions"), command=self.forget, state="disabled")
@@ -232,6 +245,8 @@ class StartTab:
             self.table.column(key, width={"experts": 390, "status": 135}.get(key, 95), stretch=key == "experts", anchor="w" if key in ("experts", "status") else "e")
         self.table.pack(fill="x")
         self.table.bind("<<TreeviewSelect>>", self.pick_row)
+        self.network_row = network
+        self.show_access()
 
     # change of language
 
@@ -283,12 +298,54 @@ class StartTab:
         gpus = ", ".join(tr(f"{d.name} ({number(d.free_mib / 1024)} Gio libres)", f"{d.name} ({number(d.free_mib / 1024)} GiB free)") for d in devices)
         self.model_text.set(tr(f"{model.name}\n{number(model.size / 2**30)} Gio{parts}, contexte jusqu'à {tokens(model.n_ctx_train)}\n{gpus}", f"{model.name}\n{number(model.size / 2**30)} GiB{parts}, context up to {tokens(model.n_ctx_train)}\n{gpus}"))
         self.devices, self.results = devices, []
+        self.show_access()
         self.count_sessions()
         self.refresh(None)
 
     def save_settings(self):
-        self.settings.update(rpc=self.rpc.get().strip(), learn=self.learn.get())
+        self.settings.update(rpc=self.rpc.get().strip(), learn=self.learn.get(), lan=self.lan.get())
+        if self.lan.get() and not self.settings.get("key"):
+            self.settings["key"] = secrets.token_hex(16)  # the same one afterwards, the other programs keep it
         self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
+
+    # access from other machines
+
+    def port(self) -> int:
+        return int(self.app.config.get("--port") or 8080) if self.app.config else 0
+
+    def shared(self) -> tuple[str, str]:
+        """(address, key) for the other machines, empty when the server stays on this PC."""
+        address = lan_address() if self.lan.get() else ""
+        return (f"http://{address}:{self.port()}/v1", self.settings["key"]) if address else ("", "")
+
+    def set_access(self):
+        self.save_settings()
+        self.show_access()
+
+    def show_access(self):
+        if not self.lan.get():
+            self.lan_frame.pack_forget()
+            self.lan_note.pack_forget()
+            return
+        if not lan_address():
+            text = tr("Aucun réseau local trouvé", "No local network found")
+        elif not self.port():
+            text = tr("L'adresse et la clé s'affichent après le choix du modèle", "The address and the key are shown once the model is chosen")
+        else:
+            address, key = self.shared()
+            text = tr(f"{address}   clé : {key}", f"{address}   key: {key}")
+        self.lan_text.set(text)
+        self.lan_frame.pack(side="left")
+        self.lan_note.pack(anchor="w", pady=(0, 8), after=self.network_row)
+
+    def write(self, path) -> Path:
+        """Launcher of the chosen configuration, with the access and the learning chosen here."""
+        config, env = self.app.config, dict(self.recording() or {})
+        if not config.get("--alias") and not config.get("-a"):
+            env["LLAMA_ARG_ALIAS"] = short_name(self.app.model.path)
+        if self.lan.get():
+            env["LLAMA_API_KEY"] = self.settings["key"]
+        return autotune.write_launcher(self.chosen, path, env, "0.0.0.0" if self.lan.get() else "127.0.0.1")
 
     # sessions of the user
 
@@ -383,6 +440,7 @@ class StartTab:
             messagebox.showinfo(tr("Utilisation", "Use"), tr("Cochez au moins une utilisation.", "Check at least one use."))
             return
         config, model, devices, folder = self.app.config.copy(), self.app.model, self.devices, self.app.folder
+        config.close_access()  # chosen again when the launcher is written
         self.results = []
         self.refresh(None)
 
@@ -474,7 +532,7 @@ class StartTab:
     def export(self):
         path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[(tr("Lanceur", "Launcher"), "*" + LAUNCHER)])
         if path and self.chosen:
-            autotune.write_launcher(self.chosen, path, self.recording())
+            self.write(path)
             self.app.log(tr(f"lanceur créé : {path}", f"launcher created: {path}"))
 
     def recording(self) -> dict[str, str] | None:
@@ -486,12 +544,11 @@ class StartTab:
             return
         if not self.app.server_closed():
             return
-        port = int(self.app.config.get("--port") or 8080)
+        port = self.port()
         with socket.socket() as s:
             if s.connect_ex(("127.0.0.1", port)) == 0:
                 messagebox.showinfo(tr("Serveur", "Server"), tr(f"Le port {port} est déjà utilisé : un serveur tourne peut-être déjà.", f"Port {port} is already in use: a server may already be running."))
                 return
-        path = autotune.write_launcher(self.chosen, self.app.folder / f"serveur{LAUNCHER}", self.recording())
-        autotune.open_launcher(path)
-        self.app.watch_server(port)
+        autotune.open_launcher(self.write(self.app.folder / f"serveur{LAUNCHER}"))
+        self.app.watch_server(port, True, *self.shared())
         self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))

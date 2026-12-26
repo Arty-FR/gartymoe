@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import os
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,17 @@ from .i18n import tr
 MIN_DRIVER = 580  # first NVIDIA driver branch for CUDA 13
 WINDOWS = os.name == "nt"
 FLAGS = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
+
+
+def lan_address() -> str:
+    """Address of this machine on its local network, empty without a network. A UDP socket sends nothing when it connects."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # reserved for documentation: only the route is looked up
+            address = s.getsockname()[0]
+        except OSError:
+            return ""
+    return "" if address.startswith(("127.", "0.")) else address
 
 
 def data_folder() -> Path:

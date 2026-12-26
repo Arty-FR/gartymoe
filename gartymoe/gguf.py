@@ -190,6 +190,11 @@ def first_part(path: str) -> str:
     return path if not m or int(m.group(1)) == 1 else str(_part(Path(path), 1))
 
 
+def short_name(path: Path) -> str:
+    """Name of the model for the programs that use the server: the file without its folder, its part and its extension."""
+    return _SPLIT.sub("", path.name).removesuffix(".gguf").replace(",", "-")  # the engine reads a comma as a second name
+
+
 def split_files(path: Path) -> list[Path]:
     m = _SPLIT.search(path.name)
     if not m:

@@ -2,14 +2,15 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 from gartymoe import hardware
 from gartymoe.activity import DECODE, PREFILL, Activity, ActivityError, merge, read_legacy_csv, read_trace
-from gartymoe.autotune import neutral_activity
+from gartymoe.autotune import neutral_activity, write_launcher
 from gartymoe.config import Config
-from gartymoe.gguf import GGML_TYPES, GGUFError, list_models, read_model
+from gartymoe.gguf import GGML_TYPES, GGUFError, list_models, read_model, short_name
 from gartymoe.placement import Plan, PlacementError, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
 
 MODEL = {"arch": "qwen4exp", "name": "t", "fingerprint": "f", "n_layer": 3, "n_auxiliary": 1, "n_expert": 16, "n_expert_used": 2}
@@ -293,6 +294,26 @@ class Launch(TempCase):
         self.assertEqual(Config.load(self.dir / "o.bat"), c)
         c.save(self.dir / "o.json")
         self.assertEqual(Config.load(self.dir / "o.json"), c)
+
+    def test_access(self):
+        """The address of the launchers of both systems changes, and the application measures without a key."""
+        c = self.config()
+        c.args += ["--api-key", "old", "--host", "10.0.0.1"]
+        c.env["LLAMA_API_KEY"] = "old"
+        c.close_access()
+        self.assertEqual((c.get("--host"), c.get("--api-key"), c.env.get("LLAMA_API_KEY")), ("127.0.0.1", "", None))
+        for name, text in (("a.bat", c.to_bat()), ("a.sh", c.to_shell())):
+            (self.dir / name).write_text(text, encoding="utf-8", newline="")
+            out = write_launcher(SimpleNamespace(launcher=str(self.dir / name)), self.dir / ("o" + name), {"LLAMA_API_KEY": "k1"}, "0.0.0.0").read_text(encoding="utf-8")
+            self.assertRegex(out, r"--host[\s\\^]+0\.0\.0\.0\s")
+            self.assertNotIn("127.0.0.1", out)
+            self.assertIn("LLAMA_API_KEY=k1", out)
+        opened = Config.load(self.dir / "oa.bat")
+        self.assertEqual((opened.get("--host"), opened.env["LLAMA_API_KEY"]), ("0.0.0.0", "k1"))
+        self.assertFalse([p for p in opened.problems() if "reseau" in p])
+        opened.env.clear()
+        self.assertTrue([p for p in opened.problems() if "reseau" in p])
+        self.assertEqual(short_name(Path("a,b-IQ4_XS-00001-of-00002.gguf")), "a-b-IQ4_XS")
 
     def test_placement(self):
         c = self.config()

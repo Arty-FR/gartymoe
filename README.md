@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.1.** Windows only for now. Speed was measured on one machine with one model.
+> **Experimental, version 0.1.2.** Windows only for now. Speed was measured on one machine with one model.
 
 ## What it does
 
@@ -58,6 +58,7 @@ GartyMoE helps when the experts do not all fit on one GPU. If the whole model fi
 - A placement made for one use can be slower for another one.
 - An expert computed by the processor rounds differently from a GPU: the generated text can differ. The difference was the same as with another micro-batch size.
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
+- An agent on another machine: choose "Local network" before starting the server, then give the agent the address and the key shown in the window. Not encrypted: trusted local network only.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
 - Linux: only the automatic tests of the application run on Ubuntu, without a GPU or a real model; the Actions tab shows their result. The engine and the speed were never tested there, and there is no Linux package.
 - Nothing was run with a GPU that is not from NVIDIA.

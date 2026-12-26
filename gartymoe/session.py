@@ -53,7 +53,7 @@ def _post(port: int, route: str, body: dict, timeout: float = 3600) -> dict:
 def server(config: Config, log_path: str | Path, timeout: float = 600):
     """Starts the server on the loopback interface and stops only this process."""
     config = config.copy()
-    config.set("--host", "127.0.0.1")
+    config.close_access()
     port = int(config.get("--port", "8080"))
     config.set("--port", str(port))
     with socket.socket() as s:

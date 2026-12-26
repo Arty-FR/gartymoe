@@ -46,8 +46,10 @@ class Task:
 
 class Server:
     """Server started by the application, followed through its port."""
-    def __init__(self, port: int, own_window: bool):
+    def __init__(self, port: int, own_window: bool, shared: str = "", key: str = ""):
+        """shared: address for the other machines of the local network, with its key."""
         self.port, self.own_window, self.state = port, own_window, "loading"  # loading, ready, stopped or failed
+        self.shared, self.key = shared, key
 
     @property
     def url(self) -> str:
@@ -112,6 +114,7 @@ class App:
         self.banner_buttons = tk.Frame(self.banner)
         ttk.Button(self.banner_buttons, text=tr("Ouvrir dans le navigateur", "Open in the browser"), command=lambda: webbrowser.open(self.server.url)).pack(side="left")
         ttk.Button(self.banner_buttons, text=tr("Copier l'adresse", "Copy the address"), command=self.copy_address).pack(side="left", padx=8)
+        self.key_button = ttk.Button(self.banner_buttons, text=tr("Copier la clé", "Copy the key"), command=lambda: self.copy(self.server.key))
         self.banner_title.pack(fill="x")
         self.banner_detail.pack(fill="x")
         self.tabs = ttk.Notebook(self.root)
@@ -333,6 +336,8 @@ class App:
         if not s:
             return self.notice
         window = tr("Gardez la fenêtre noire ouverte : la fermer arrête le serveur.", "Keep the black window open: closing it stops the server.") if s.own_window else ""
+        if s.shared:
+            window = tr(f"Sur un autre appareil : adresse {s.shared} avec la clé d'accès. ", f"On another device: address {s.shared} with the access key. ") + window
         return {"loading": ("work", tr("Le serveur démarre...", "The server is starting..."), tr("Chargement du modèle, environ une minute. ", "Loading the model, about one minute. ") + window),
                 "ready": ("good", tr(f"Le serveur est prêt : {s.url}", f"The server is ready: {s.url}"), window),
                 "stopped": ("off", tr("Le serveur est arrêté", "The server has stopped"), ""),
@@ -359,6 +364,7 @@ class App:
         else:
             self.banner_bar.pack_forget()
         if not self.task and self.server and self.server.state == "ready":
+            self.key_button.pack(side="left") if self.server.key else self.key_button.pack_forget()
             self.banner_buttons.pack(anchor="w", pady=(6, 0))
         else:
             self.banner_buttons.pack_forget()
@@ -375,13 +381,16 @@ class App:
         if self.task and total:
             self.task.fraction = self.task.low + (self.task.high - self.task.low) * min(1.0, done / total)
 
-    def copy_address(self):
+    def copy(self, text: str):
         self.root.clipboard_clear()
-        self.root.clipboard_append(self.server.url)
+        self.root.clipboard_append(text)
 
-    def watch_server(self, port: int, own_window: bool = True):
+    def copy_address(self):
+        self.copy(self.server.shared or self.server.url)
+
+    def watch_server(self, port: int, own_window: bool = True, shared: str = "", key: str = ""):
         """Follows a server until it stops. The engine opens its port first, then answers once the model is loaded."""
-        server = self.server = Server(port, own_window)
+        server = self.server = Server(port, own_window, shared, key)
         self.notice = None
 
         def body():

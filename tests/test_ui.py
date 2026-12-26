@@ -189,6 +189,7 @@ class Window(unittest.TestCase):
             tab.launch()
             app.server = None
         self.assertIn("LLAMA_EXPERT_TRACE_EVERY", Path(opened.call_args[0][0]).read_text(encoding="utf-8"))
+        self.access(app, tab)
         self.assertEqual(str(tab.mine_box["state"]), "disabled")
         for i in range(5):
             autotune.neutral_activity(app.model).save(tab.sessions_folder() / f"{i}-1.npz")
@@ -209,6 +210,43 @@ class Window(unittest.TestCase):
         self.assertEqual(list(tab.sessions_folder().iterdir()), [])
         self.assertEqual(self.errors, [])
         self.switch(app)
+
+    def access(self, app, tab):
+        """This PC only, then the local network: the launcher, the key and what the window shows."""
+        def launch():
+            with mock.patch("gartymoe.simple.autotune.open_launcher") as opened, mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+                tab.launch()
+            server, app.server = app.server, None
+            return server, Path(opened.call_args[0][0]).read_text(encoding="utf-8")
+        server, text = launch()
+        self.assertRegex(text, r"--host[\s\\^]+127\.0\.0\.1\s")
+        self.assertRegex(text, r"LLAMA_ARG_ALIAS=.?big\b")
+        self.assertNotIn("LLAMA_API_KEY", text)
+        self.assertEqual((server.shared, server.key), ("", ""))
+        self.assertFalse(tab.lan_frame.winfo_manager())
+
+        with mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+            tab.lan.set(True)
+            tab.set_access()
+        key = json.loads(tab.settings_path.read_text(encoding="utf-8"))["key"]
+        self.assertGreaterEqual(len(key), 32)
+        self.assertIn(f"http://192.0.2.7:{tab.port()}/v1", tab.lan_text.get())
+        self.assertIn(key, tab.lan_text.get())
+        self.assertTrue(tab.lan_frame.winfo_manager())
+        server, text = launch()
+        self.assertRegex(text, r"--host[\s\\^]+0\.0\.0\.0\s")
+        self.assertIn(f"LLAMA_API_KEY={key}", text)
+        self.assertEqual((server.shared, server.key), (f"http://192.0.2.7:{tab.port()}/v1", key))
+        app.server, server.state = server, "ready"
+        app.show_banner()
+        self.assertIn("192.0.2.7", app.banner_detail.cget("text"))
+        self.assertTrue(app.key_button.winfo_manager())
+        app.copy_address()
+        self.assertEqual(self.root.clipboard_get(), server.shared)
+        app.server = None
+        tab.lan.set(False)
+        tab.set_access()
+        self.assertEqual(json.loads(tab.settings_path.read_text(encoding="utf-8"))["key"], key)  # kept for the next time
 
     def test_server_banner(self):
         """Loading, ready, then closed by the user; a second server is refused meanwhile."""

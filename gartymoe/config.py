@@ -13,6 +13,8 @@ from pathlib import Path
 from .gguf import GGUFError, first_part, split_files
 from .i18n import tr
 
+ACCESS = ("--api-key", "--api-key-file")
+ACCESS_ENV = ("LLAMA_API_KEY", "LLAMA_ARG_HOST")
 ENV_PREFIXES = ("LLAMA_", "GGML_", "CUDA_")
 PLACEMENT_ENV = ("LLAMA_EXPERT_TIERS", "LLAMA_EXPERT_TIER_SPLIT", "LLAMA_EXPERT_TIER2_RPC", "LLAMA_EXPERT_TIER2_CPU", "LLAMA_EXPERT_RPC_CACHE_MIB",
                  "LLAMA_EXPERT_RPC_CACHE_POLICY", "LLAMA_EXPERT_PLACEMENT", "LLAMA_EXPERT_PARALLEL")
@@ -54,6 +56,14 @@ class Config:
 
     def copy(self) -> "Config":
         return Config(self.server, list(self.args), dict(self.env), self.cwd)
+
+    def close_access(self) -> None:
+        """Only this machine, without a key: for the servers that the application starts for itself."""
+        for name in ACCESS:
+            self.set(name, None)
+        for name in ACCESS_ENV:
+            self.env.pop(name, None)
+        self.set("--host", "127.0.0.1")
 
     def environment(self) -> dict[str, str]:
         """Environment of the process: settings of another shell must not leak in the run."""
@@ -110,8 +120,8 @@ class Config:
         for name in ("LLAMA_EXPERT_PLACEMENT", "LLAMA_EXPERT_TIERS"):
             if self.env.get(name) and not Path(self.env[name]).is_file():
                 out.append(tr(f"{name} : fichier introuvable : {self.env[name]}", f"{name}: file not found: {self.env[name]}"))
-        if self.get("--host") == "0.0.0.0":
-            out.append(tr("le serveur est ouvert a tout le reseau (--host 0.0.0.0)", "the server is open to the whole network (--host 0.0.0.0)"))
+        if self.get("--host") == "0.0.0.0" and not self.env.get("LLAMA_API_KEY") and not any(self.get(name) for name in ACCESS):
+            out.append(tr("le serveur est ouvert a tout le reseau sans cle (--host 0.0.0.0)", "the server is open to the whole network without a key (--host 0.0.0.0)"))
         return out
 
     def save(self, path: str | Path) -> None:
