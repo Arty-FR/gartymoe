@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -19,7 +20,7 @@ from .config import Config, start
 from .gguf import read_model
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, device_mib, evaluate
 from .simple import StartTab
-from .system import data_folder
+from .system import WINDOWS, data_folder
 from .views import PALETTE, grid, rank_order, to_ppm
 
 
@@ -44,6 +45,8 @@ class App:
         self.dirty = True
         root.title(f"GartyMoE {__version__}")
         root.geometry("1320x860")
+        if versions.root() and WINDOWS:
+            root.iconbitmap(default=sys.executable)  # the icon of the package
         root.minsize(900, 600)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.build()

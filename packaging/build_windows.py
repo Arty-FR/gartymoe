@@ -61,8 +61,12 @@ def icon(path: Path) -> None:
 
 def vcvars() -> Path:
     finder = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-    found = subprocess.run([str(finder), "-products", "*", "-latest", "-property", "installationPath"], capture_output=True, text=True, check=True).stdout.strip()
-    return Path(found) / "VC/Auxiliary/Build/vcvars64.bat"
+    found = subprocess.run([str(finder), "-products", "*", "-sort", "-property", "installationPath"], capture_output=True, text=True, check=True).stdout.split("\n")
+    for folder in found:
+        path = Path(folder.strip()) / "VC/Auxiliary/Build/vcvars64.bat"
+        if folder.strip() and path.is_file():
+            return path
+    raise SystemExit("aucun compilateur C++ de Visual Studio trouve")
 
 
 def redist(vars_file: Path) -> list[Path]:
@@ -141,7 +145,7 @@ def main() -> int:
         raise SystemExit("compilation Python incomplete")
     engine = v / "engine"
     engine.mkdir()
-    for p in [args.engine / n for n in ENGINE] + sorted(args.engine.glob("*.dll")):
+    for p in [args.engine / n for n in ENGINE] + sorted(q for q in args.engine.glob("*.dll") if "perplexity" not in q.name and q.name != "mtmd.dll"):
         shutil.copyfile(p, engine / p.name)
     for name in ("cublas64_13.dll", "cublasLt64_13.dll"):
         shutil.copyfile(args.cuda / name, engine / name)
