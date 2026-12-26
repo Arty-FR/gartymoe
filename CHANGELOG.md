@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.3] - unreleased
+## [0.1.3] - 2026-12-26
 
 ### Added
 - "Who can use the server": this PC only, as before, or the local network, for an agent on another machine. On the network the server asks for a key, made by the application and kept for the next starts. The window shows the address and the key.
