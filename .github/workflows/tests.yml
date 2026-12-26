@@ -17,7 +17,12 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e .
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb && xvfb-run -a python -m unittest discover -t . -s tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          xvfb-run -a python -m unittest discover -t . -s tests 2>&1 | tee tests.log
+          exit ${PIPESTATUS[0]}
+      - if: failure() && runner.os == 'Linux'
+        run: echo "::error::$(tail -c 3500 tests.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - if: runner.os == 'Windows'
         run: python -m unittest discover -t . -s tests
   patch:

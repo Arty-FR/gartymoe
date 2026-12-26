@@ -59,7 +59,7 @@ GartyMoE helps when the experts do not all fit on one GPU. If the whole model fi
 - An expert computed by the processor rounds differently from a GPU: the generated text can differ. The difference was the same as with another micro-batch size.
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
-- Linux: the automatic tests of the application pass on Ubuntu, without a GPU or a real model. The engine and the speed were never tested there, and there is no Linux package.
+- Linux: only the automatic tests of the application run on Ubuntu, without a GPU or a real model; the Actions tab shows their result. The engine and the speed were never tested there, and there is no Linux package.
 - Nothing was run with a GPU that is not from NVIDIA.
 
 ## Privacy

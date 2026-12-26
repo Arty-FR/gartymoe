@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import re
 import shlex
@@ -193,7 +194,8 @@ def read_bat(path: str | Path) -> Config:
             command = words
     if not command:
         raise ConfigError(tr(f"{path} : aucun lancement de llama-server", f"{path}: llama-server is not started"))
-    server = command[0] if os.path.isabs(command[0]) or not cwd else os.path.join(cwd, command[0])
+    # a BAT can also be read on Linux: C:\ is an absolute path there too
+    server = command[0] if os.path.isabs(command[0]) or ntpath.isabs(command[0]) or not cwd else os.path.join(cwd, command[0])
     return Config(server, command[1:], {k: v for k, v in env.items() if k.upper().startswith(ENV_PREFIXES)}, cwd)
 
 

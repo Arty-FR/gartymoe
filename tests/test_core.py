@@ -281,6 +281,7 @@ class Launch(TempCase):
     def test_read(self):
         c = self.config()
         self.assertEqual(c.cwd, "C:\\dir a")
+        self.assertEqual(c.server, "C:\\dir a\\llama-server.exe")
         self.assertEqual(c.get("--model"), "C:\\m 1.gguf")
         self.assertEqual(c.get("-ot"), "a=CPU,^b$=CUDA0")
         self.assertEqual(c.get("--unknown-option"), "7")

@@ -3,7 +3,7 @@
 No dates. Something is added only if a measurement shows that it helps.
 
 **Next**
-- Validation on Linux: Ubuntu, Debian, Arch. The tests of the application pass on Ubuntu; the engine, a GPU and a real model remain to be tried.
+- Validation on Linux: Ubuntu, Debian, Arch. Only the automatic tests of the application run on Ubuntu; the engine, a GPU and a real model remain to be tried.
 - Speed measured with other MoE models than `qwen4exp`.
 - Windows installer, signed files.
 

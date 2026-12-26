@@ -59,7 +59,7 @@ GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le m
 - Un expert calculé par le processeur n'arrondit pas comme une carte graphique : le texte généré peut différer. L'écart était le même qu'avec une autre taille de micro-lot.
 - Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
 - Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
-- Linux : les tests automatiques de l'application passent sous Ubuntu, sans carte graphique ni vrai modèle. Le moteur et la vitesse n'y ont jamais été essayés, et il n'existe pas de paquet Linux.
+- Linux : seuls les tests automatiques de l'application tournent sous Ubuntu, sans carte graphique ni vrai modèle ; l'onglet Actions montre leur résultat. Le moteur et la vitesse n'y ont jamais été essayés, et il n'existe pas de paquet Linux.
 - Rien n'a été essayé avec une carte d'une autre marque que NVIDIA.
 
 ## Vie privée
