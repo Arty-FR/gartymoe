@@ -21,7 +21,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import session
+from . import learn, session
 from .activity import DECODE, Activity
 from .config import Config
 from .gguf import Model
@@ -189,7 +189,8 @@ class Watch:
 
 class Tuner:
     def __init__(self, base: Config, model: Model, devices: list[Device], activity: Activity, goals: Goals, folder: str | Path,
-                 progress: Callable[[str], None] = print, cancelled: Callable[[], bool] = lambda: False):
+                 progress: Callable[[str], None] = print, cancelled: Callable[[], bool] = lambda: False, sessions: list[Activity] | None = None):
+        """sessions: real ones of the user, oldest first. They replace the activity in the contexts where they do better."""
         goals.check()
         self.base, self.model, self.devices, self.activity, self.goals = base, model, devices, activity, goals
         self.folder, self.progress, self.cancelled = Path(folder).resolve(), progress, cancelled
@@ -207,6 +208,8 @@ class Tuner:
         self.measured = self.tried = 0
         self.on_result: Callable[[Result], None] = lambda r: None
         self._memory: dict[tuple, dict] = {}
+        self.sessions = sessions or []
+        self._chosen: dict[int, Activity] = {}
 
     # memory
 
@@ -273,9 +276,18 @@ class Tuner:
             targets.append(Target(self.rpc[0].id, room, *DEFAULT_COSTS["rpc"]))
         return targets
 
+    def activity_for(self, c: Candidate, targets: list[Target]) -> Activity:
+        if len(self.sessions) < learn.MIN_SESSIONS:
+            return self.activity
+        if c.context not in self._chosen:
+            self._chosen[c.context], name, gain = learn.choose(self.sessions, self.activity, self.size, targets)
+            self.progress(f"{c.context} tokens : " + ("vos sessions n'apportent pas de gain net, placement general" if name == "general" else
+                          f"placement appris de vos sessions, calcul des experts {100 * (gain - 1):+.0f} % (estimation)"))
+        return self._chosen[c.context]
+
     def prepare(self, c: Candidate) -> tuple[Config, Plan, dict]:
         targets = self.targets(c)
-        plan = build_plan(self.activity, self.size, targets)
+        plan = build_plan(self.activity_for(c, targets), self.size, targets)
         used = sorted(set(np.unique(plan.device).tolist()) | set(range(len(self.gpus))))  # drop a slow device that got nothing
         plan = Plan(plan.model, [plan.devices[i] for i in used], np.searchsorted(used, plan.device).astype(np.int16), plan.meta)
         targets = [targets[i] for i in used]
@@ -295,7 +307,8 @@ class Tuner:
 
     def measure(self, c: Candidate, retries: int = 2) -> Result:
         key = c.key() + "-" + hashlib.sha256(json.dumps([self.goals.vram_limit_mib, self.goals.vram_margin_mib, self.goals.ram_limit_mib, LEVELS[self.goals.level],
-                                                        self.activity.meta, sorted(self.base.env.items()), self.base.args], default=str).encode()).hexdigest()[:8]
+                                                        self.activity.meta, sorted(self.base.env.items()), self.base.args,
+                                                        *[(a.meta, int(a.counts.sum())) for a in self.sessions]], default=str).encode()).hexdigest()[:8]
         self.tried += 1
         if key in self.store.results:
             self.progress(f"{c.context} tokens : resultat deja connu")

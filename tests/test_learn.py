@@ -52,16 +52,14 @@ class Learn(TempCase):
         rng, size = np.random.default_rng(0), np.full(2, 2.0**20)
         targets = [Target("CUDA0", 8, 0.05, 0.006), Target("CPU", 64, 0.08, 0.06)]  # 4 experts per layer on the GPU
         general = session(rng, range(16))
-        _, name, gains = learn.choose([session(rng, [1, 5, 9, 12]) for _ in range(6)], general, size, [targets])
+        _, name, gain = learn.choose([session(rng, [1, 5, 9, 12]) for _ in range(6)], general, size, targets)
         self.assertNotEqual(name, "general")
-        self.assertGreater(gains[0], 1.5)
-        self.assertIsNone(learn.choose([general] * 4, general, size, [targets]))
+        self.assertGreater(gain, 1.5)
+        self.assertIs(learn.choose([general] * 4, general, size, targets)[0], general)
         # the habits changed: the recent sessions refuse the placement of the old ones
         old = [session(rng, [1, 5, 9, 12]) for _ in range(8)] + [session(rng, [0, 2, 3, 4]) for _ in range(2)]
         recent = session(rng, [0, 2, 3, 4])
-        activity, name, gains = learn.choose(old, recent, size, [targets])
-        self.assertEqual((name, gains), ("general", [1.0]))
-        self.assertIs(activity, recent)
+        self.assertIs(learn.choose(old, recent, size, targets)[0], recent)
 
 
 if __name__ == "__main__":

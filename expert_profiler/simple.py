@@ -358,11 +358,11 @@ class StartTab:
         self.refresh(None)
 
         def work():
-            activity = self.activity(config, model, devices, goals, uses, folder) if uses else None
-            if mine:
-                activity = self.personal(config, model, devices, goals, activity, mine, folder)
+            activity = self.activity(config, model, devices, goals, uses, folder) if uses else learn.mix(mine)
+            if uses and mine and len(mine) < learn.MIN_SESSIONS:
+                self.app.progress(f"{len(mine)} session(s) : il en faut au moins {learn.MIN_SESSIONS} pour vérifier leur placement, elles sont ignorées cette fois")
             self.app.events.put(("call", lambda: self.app.set_activity(activity)))
-            tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress)
+            tuner = Tuner(config, model, devices, activity, goals, folder / "recherche", self.app.progress, sessions=mine if uses else None)
             tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
             return tuner.search()
         self.app.run("Optimisation", work, lambda _: self.choose())
@@ -385,34 +385,6 @@ class StartTab:
                 a.save(folder / f"{key}.npz")
                 found[key] = a
         return merge([(a, 1.0) for a in found.values()])
-
-    def personal(self, config, model, devices, goals, general: Activity | None, mine: list[Activity], folder) -> Activity:
-        """The sessions of the user, unless they do worse than the chosen uses on the most recent ones."""
-        if general is None:
-            return learn.mix(mine)
-        tuner, contexts, targets = Tuner(config, model, devices, general, goals, folder / "recherche", self.app.progress), [], []
-        # the placement matters most in the largest contexts, but not when almost all the experts leave the GPUs
-        for context in sorted((n for n in autotune.CONTEXTS if n >= goals.min_context and n <= (model.n_ctx_train or n)), reverse=True):
-            try:
-                targets.append(tuner.targets(autotune.Candidate(context)))
-            except (PlacementError, autotune.MemoryError_):
-                continue
-            contexts.append(context)
-            if len(contexts) == 4:
-                break
-        if not targets:
-            return general
-        found = learn.choose(mine, general, tuner.size, targets)
-        if found is None:
-            self.app.progress(f"{len(mine)} session(s) : trop peu pour les vérifier, elles sont mélangées aux utilisations cochées")
-            return merge([(general, 1.0), (learn.mix(mine), 1.0)])
-        activity, name, gains = found
-        if name == "general":
-            self.app.progress(f"{len(mine)} sessions vérifiées : pas de gain net, les utilisations cochées sont gardées")
-        else:
-            self.app.progress(f"{len(mine)} sessions vérifiées sur les plus récentes, calcul des experts estimé : "
-                              + ", ".join(f"{100 * (g - 1):+.0f} % à {tokens(n)}" for n, g in zip(contexts, gains)))
-        return activity
 
     def add(self, r: Result):
         if r not in self.results:
