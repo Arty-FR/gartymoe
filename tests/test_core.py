@@ -101,6 +101,8 @@ class GGUF(TempCase):
     def test_dense_and_unknown(self):
         write_gguf(self.dir / "d.gguf", "llama", [("blk.0.ffn_up.weight", (64, 32), 0)], {"block_count": 1})
         self.assertIn("dense", read_model(self.dir / "d.gguf").unsupported_reason())
+        write_gguf(self.dir / "o.gguf", "llama", [(f"blk.0.ffn_{k}.{i}.weight", (64, 32), 0) for k in ("up", "gate", "down") for i in range(8)], {"block_count": 1, "expert_count": 8})
+        self.assertIn("trop ancien", read_model(self.dir / "o.gguf").unsupported_reason())
         write_gguf(self.dir / "u.gguf", "mixtral-like", moe_tensors([0], 8), {"block_count": 1, "expert_count": 8})
         self.assertIn("non validee", read_model(self.dir / "u.gguf").unsupported_reason())
 

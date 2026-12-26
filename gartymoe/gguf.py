@@ -21,15 +21,16 @@ GGML_TYPES = {
 _SCALARS = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 _STRING, _ARRAY = 8, 9
 _EXPERT = re.compile(r"blk\.(\d+)\.ffn_(up|gate|down|gate_up)_exps\.weight$")
+_OLD_EXPERT = re.compile(r"blk\.\d+\.ffn_(up|gate|down)\.\d+\.weight$")  # files of early 2024, refused by llama.cpp too
 _SPLIT = re.compile(r"-(\d{5,})-of-(\d{5,})\.gguf$")  # llama_split_path of llama.cpp
 
 # the same list as llm_arch_supports_expert_placement() of the engine: small random models keep their logits with spread experts (test-llama-archs --expert-placement)
 ENGINE_ARCHS = {
     "afmoe", "arctic", "bailingmoe", "bailingmoe2", "bailingmoe3", "beam", "clover_moe", "cohere2moe", "dbrx", "deepseek", "deepseek2", "deepseek32",
     "deepseek4", "deepseek41", "dots1", "dots3note", "ergo", "ernie4_5-moe", "exaone-moe", "flint", "gemma4", "glm-dsa", "glm4moe", "glm5-next",
-    "gpt-oss", "granite", "granitemoe", "grok", "grovemoe", "hunyuan-moe", "hy_v3", "hy_v4", "hy_v4_flash", "inkling2", "k2-horizon", "kimi-k3",
+    "gpt-oss", "granite", "granitehybrid", "granitemoe", "grok", "grovemoe", "hunyuan-moe", "hy_v3", "hy_v4", "hy_v4_flash", "inkling2", "k2-horizon", "kimi-k3",
     "kimi-k31", "kimi-linear", "kolibri1", "laguna", "lfm2moe", "llada-moe", "llama", "llama4", "maion-coder", "maple", "mellum", "metis16", "mimo2",
-    "minicpm", "minicpm5_moe", "minimax-01", "minimax-m2", "minimax-m3", "mistral-large4", "mistral3", "mistral4", "muse-spark", "olmoe", "phimoe",
+    "minicpm", "minicpm5_moe", "minimax-01", "minimax-m2", "minimax-m3", "mistral-large4", "mistral3", "mistral4", "muse-spark", "nemotron_h_moe", "olmoe", "phimoe",
     "qwen2moe", "qwen35moe", "qwen3moe", "qwen3next", "qwen3vlmoe", "qwen4exp", "raon1", "rnd1", "smallthinker", "xing4_0", "zonos3"
 }
 MEASURED_ARCHS = {"gemma4", "qwen4exp"}  # speed and quality measured with a real model
@@ -71,6 +72,7 @@ class Model:
     size: int
     fingerprint: str
     layers: list[MoeLayer] = field(default_factory=list)
+    old_format: bool = False  # one tensor for each expert
 
     @property
     def main_layers(self) -> list[MoeLayer]:
@@ -89,6 +91,8 @@ class Model:
 
     def unsupported_reason(self) -> str | None:
         """None if the experts of this model can be placed by the engine."""
+        if self.old_format:
+            return tr("fichier MoE trop ancien, que llama.cpp ne lit plus : telechargez une version plus recente de ce modele", "this MoE file is too old, llama.cpp no longer reads it: download a more recent version of this model")
         if not self.layers:
             return tr("modele dense : aucun expert a placer", "dense model: no expert to place")
         if self.arch not in ENGINE_ARCHS:
@@ -275,4 +279,5 @@ def read_model(path: str | Path) -> Model:
     return Model(path=files[0], files=files, arch=arch, name=str(kv.get("general.name", path.stem)), n_layer=n_block, n_auxiliary=n_aux,
                  n_expert=int(get("expert_count")), n_expert_used=int(get("expert_used_count")), n_expert_shared=int(get("expert_shared_count")),
                  n_ctx_train=int(get("context_length")), size=sum(t.size for t in tensors), fingerprint=h.hexdigest()[:32],
-                 layers=[MoeLayer(i, v["n"], v["bytes"], tuple(v["types"]), i >= n_block - n_aux) for i, v in sorted(layers.items())])
+                 layers=[MoeLayer(i, v["n"], v["bytes"], tuple(v["types"]), i >= n_block - n_aux) for i, v in sorted(layers.items())],
+                 old_format=not layers and any(_OLD_EXPERT.match(t.name) for t in tensors))

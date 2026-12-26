@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Two more architectures: `nemotron_h_moe` (Nemotron 3 Nano) and `granitehybrid` (Granite 4.0 H). Calculations checked on small generated models, memory and placement on the headers of the real files; speed not measured.
+
+### Fixed
+- An old MoE file with one tensor for each expert (Mixtral files of early 2024) was called a dense model. The message now says that the file is too old, for llama.cpp too.
+
 ## [0.1.4] - 2026-12-26
 
 ### Fixed

@@ -58,7 +58,7 @@ Depuis les sources : `pip install .`, compilez le moteur ([engine/README.md](eng
 | | |
 |---|---|
 | Mesuré avec un vrai modèle | `qwen4exp`, `gemma4` (sans MTP) |
-| Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 69 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 71 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4`, `nemotron_h_moe` |
 | Refusés avec une explication | les modèles denses et les autres architectures |
 
 GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le modèle entier tient sur une seule carte, utilisez directement llama.cpp.

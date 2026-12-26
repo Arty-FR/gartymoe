@@ -663,10 +663,10 @@ index 824601e..323e164 100644
      gguf_init_params meta_gguf_params = {
          /* .no_alloc = */ true,
 diff --git a/src/llama-arch.cpp b/src/llama-arch.cpp
-index 7ce297e..2aba733 100644
+index 7ce297e..9c1d362 100644
 --- a/src/llama-arch.cpp
 +++ b/src/llama-arch.cpp
-@@ -1651,6 +1651,85 @@ bool llm_arch_mmid_down_bf16(const llm_arch & arch) {
+@@ -1651,6 +1651,87 @@ bool llm_arch_mmid_down_bf16(const llm_arch & arch) {
      }
  }
  
@@ -704,6 +704,8 @@ index 7ce297e..2aba733 100644
 +        case LLM_ARCH_EXAONE_MOE:
 +        case LLM_ARCH_GRANITE:
 +        case LLM_ARCH_GRANITE_MOE:
++        case LLM_ARCH_GRANITE_HYBRID:
++        case LLM_ARCH_NEMOTRON_H_MOE:
 +        case LLM_ARCH_BAILINGMOE:
 +        case LLM_ARCH_BAILINGMOE2:
 +        case LLM_ARCH_BAILINGMOE3:
@@ -752,7 +754,7 @@ index 7ce297e..2aba733 100644
  bool llama_arch_supports_save(llm_arch arch) {
      switch (arch) {
          case LLM_ARCH_SENSENOVA_U1:
-@@ -1688,6 +1767,10 @@ bool llama_arch_supports_sm_tensor(llm_arch arch) {
+@@ -1688,6 +1769,10 @@ bool llama_arch_supports_sm_tensor(llm_arch arch) {
      return llm_arch_supports_sm_tensor(arch);
  }
  
@@ -3012,6 +3014,19 @@ index ebb1f21..fee99e2 100644
  
          ggml_tensor * build_layer_attn_linear(
               llm_graph_input_rs * inp,
+diff --git a/src/models/nemotron-h.cpp b/src/models/nemotron-h.cpp
+index 3b87603..ea28a83 100644
+--- a/src/models/nemotron-h.cpp
++++ b/src/models/nemotron-h.cpp
+@@ -308,7 +308,7 @@ ggml_tensor * llama_model_nemotron_h::graph::build_ffn_layer(ggml_tensor * cur,
+                     nullptr, // no gate
+                     model.layers[il].ffn_down_exps,
+                     model.layers[il].ffn_exp_probs_b,
+-                    model.layers[il].ffn_up_exps->ne[2], (int64_t)hparams.n_expert_used(il),
++                    model.layers[il].ffn_gate_inp->ne[1], (int64_t)hparams.n_expert_used(il),
+                     LLM_FFN_RELU_SQR, hparams.expert_weights_norm,
+                     hparams.expert_weights_scale,
+                     LLAMA_EXPERT_GATING_FUNC_TYPE_SIGMOID,
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
 index 215b78a..9f2d41c 100644
 --- a/src/models/qwen4exp.cpp
@@ -3224,7 +3239,7 @@ index 215b78a..9f2d41c 100644
          cur = build_attn(inp,
                      nullptr, nullptr,
 diff --git a/tests/test-llama-archs.cpp b/tests/test-llama-archs.cpp
-index 479b5d2..bd61839 100644
+index 479b5d2..3517f36 100644
 --- a/tests/test-llama-archs.cpp
 +++ b/tests/test-llama-archs.cpp
 @@ -15,7 +15,9 @@
@@ -3420,7 +3435,16 @@ index 479b5d2..bd61839 100644
  static bool moe_mandatory(const llm_arch arch) {
      switch (arch) {
          case LLM_ARCH_FLINT:
-@@ -2053,6 +2209,7 @@ int main(int argc, char ** argv) {
+@@ -1277,6 +1433,8 @@ static bool moe_implemented(const llm_arch arch) {
+         case LLM_ARCH_MINICPM:
+         case LLM_ARCH_GRANITE:
+         case LLM_ARCH_GRANITE_MOE:
++        case LLM_ARCH_GRANITE_HYBRID:
++        case LLM_ARCH_NEMOTRON_H_MOE:
+         case LLM_ARCH_MISTRAL3:
+         case LLM_ARCH_LLAMA_EMBED:
+         case LLM_ARCH_K2_HORIZON:
+@@ -2053,6 +2211,7 @@ int main(int argc, char ** argv) {
      std::string out;
      const char * target_backend = nullptr;
      bool kv_shift = false;
@@ -3428,7 +3452,7 @@ index 479b5d2..bd61839 100644
  
      int verbosity = LOG_LEVEL_ERROR;
  
-@@ -2132,6 +2289,8 @@ int main(int argc, char ** argv) {
+@@ -2132,6 +2291,8 @@ int main(int argc, char ** argv) {
              }
          } else if (strcmp(argv[i], "--kv-shift") == 0) {
              kv_shift = true;
@@ -3437,7 +3461,7 @@ index 479b5d2..bd61839 100644
          } else {
              LOG_ERR("%s: unknown argument: %s\n", __func__, argv[i]);
              usage(argv);
-@@ -2153,6 +2312,9 @@ int main(int argc, char ** argv) {
+@@ -2153,6 +2314,9 @@ int main(int argc, char ** argv) {
          if (kv_shift) {
              return test_kv_shift(arch_filter, seed, stdev, verbosity);
          }

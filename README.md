@@ -58,7 +58,7 @@ From the sources: `pip install .`, compile the engine ([engine/README.md](engine
 | | |
 |---|---|
 | Measured with a real model | `qwen4exp`, `gemma4` (without MTP) |
-| Calculations checked on small generated models, speed not measured | 69 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4` |
+| Calculations checked on small generated models, speed not measured | 71 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4`, `nemotron_h_moe` |
 | Refused with an explanation | dense models and other architectures |
 
 GartyMoE helps when the experts do not all fit on one GPU. If the whole model fits on one GPU, use llama.cpp directly.
