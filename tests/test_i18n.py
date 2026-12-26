@@ -12,6 +12,7 @@ from unittest import mock
 
 import gartymoe
 from gartymoe import i18n, session
+from gartymoe.__main__ import main
 
 FRENCH = re.compile(r"[àâçéèêëîïôùûœ]|(?<![\w-])(le|les|la|du|des|une|aucune?|est|et|pas|avec|sans|pour|sur|dans|par|modele|fichier|couches?|memoire|mesures?|lancer|ouvrir|vitesse|contexte|serveur|passe|poids|dossier|Mio|Gio)(?![\w.-])| [:?!]", re.I)
 # names in the files of the user or in the engine, and data that is not shown
@@ -81,6 +82,11 @@ class Languages(unittest.TestCase):
         for name, word in (("fr", "Ouvrir l'application"), ("en", "Open the application")):
             r = subprocess.run([sys.executable, "-m", "gartymoe", "--help"], env={**os.environ, "GARTYMOE_LANG": name, "PYTHONIOENCODING": "utf-8"}, capture_output=True, cwd=Path(gartymoe.__file__).parents[1])
             self.assertIn(word, r.stdout.decode("utf-8"))
+        with mock.patch("gartymoe.__main__.data_folder", side_effect=RuntimeError), mock.patch.object(sys, "argv", ["gartymoe", "--version"]), mock.patch("sys.stdout"):
+            self.addCleanup(i18n.set_language, "fr")
+            with self.assertRaises(SystemExit) as end:
+                main()
+            self.assertEqual(end.exception.code, 0)
 
 
 if __name__ == "__main__":

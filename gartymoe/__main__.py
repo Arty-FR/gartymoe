@@ -229,7 +229,10 @@ def cmd_ui(args):
 
 
 def main() -> int:
-    i18n.load(data_folder())
+    try:
+        i18n.load(data_folder())
+    except RuntimeError:  # an account without a home folder
+        i18n.set_language("")
     ap = argparse.ArgumentParser(prog="gartymoe", description=tr("Placement des experts des modeles MoE pour llama.cpp", "Placement of the experts of MoE models for llama.cpp"))
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(required=True, metavar=tr("commande", "command"))
