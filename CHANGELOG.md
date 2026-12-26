@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.1] - unreleased
+## [0.1.1] - 2026-12-26
 
 ### Added
 - A large banner says what runs now: the step of the optimization with a progress bar and the elapsed time, then whether the server is starting, ready, stopped or did not start. When it is ready, buttons open its page and copy its address.
