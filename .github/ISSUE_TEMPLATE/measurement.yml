@@ -1,0 +1,13 @@
+name: Measurement
+description: Speed on your machine, better or worse
+labels: [measurement]
+body:
+  - type: input
+    attributes: {label: Model, placeholder: "name, quantization, architecture"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Machine, placeholder: "GPUs, PCIe links, driver, processor, system memory, system"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Results, description: "Context, tokens/s with and without GartyMoE, number of series, alternated or not."}
+    validations: {required: true}

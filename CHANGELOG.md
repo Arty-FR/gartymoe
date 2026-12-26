@@ -1,0 +1,15 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - unreleased
+
+First public version, experimental.
+
+### Added
+- Application for Windows: model, use and goal, then an automatic search with real measurements and a chart of speed against context.
+- Placement of each expert of a MoE model on several NVIDIA GPUs and in system memory, from the experts that are really used.
+- Memory computed by the engine before loading, including split GGUF files.
+- Optional learning from the sessions of the user, on the machine only: direct recording, or import of Hermes, OpenAI and ShareGPT histories.
+- Experimental support of one remote GPU through the RPC server of llama.cpp, for the `qwen4exp` architecture.
+- Several versions side by side, with a return to an older one.

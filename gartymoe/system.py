@@ -24,10 +24,11 @@ def data_folder() -> Path:
 
 def default_server() -> str:
     """The engine delivered with the application, or the one compiled beside it."""
-    root, exe = Path(__file__).resolve().parents[2], "llama-server.exe" if WINDOWS else "llama-server"
-    for folder in ("engine", "engine/bin", "engine/build/bin/Release", "engine/build/bin"):
-        if (root / folder / exe).is_file():
-            return str(root / folder / exe)
+    here, exe = Path(__file__).resolve(), "llama-server.exe" if WINDOWS else "llama-server"
+    beside, checkout = here.parents[2], here.parents[1]
+    for folder in (beside / "engine", checkout / "engine/llama.cpp/build/bin/Release", checkout / "engine/llama.cpp/build/bin", beside / "engine/build/bin/Release", beside / "engine/build/bin"):
+        if (folder / exe).is_file():
+            return str(folder / exe)
     return ""
 
 

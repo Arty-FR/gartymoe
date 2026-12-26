@@ -11,3 +11,7 @@ dist/
 *.placement
 *.log
 reglages.json
+*.bin
+engine/llama.cpp/
+engine/webui.tar.gz
+*.patch.orig
