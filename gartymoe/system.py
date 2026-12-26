@@ -1,0 +1,72 @@
+"""What depends on the operating system or on the installation: folders, engine, and the reasons why the engine cannot run."""
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+MIN_DRIVER = 580  # first NVIDIA driver branch for CUDA 13
+WINDOWS = os.name == "nt"
+FLAGS = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
+
+
+def data_folder() -> Path:
+    """Profiles, results and settings of the user. An update never touches it."""
+    if os.environ.get("GARTYMOE_DATA"):
+        return Path(os.environ["GARTYMOE_DATA"])
+    if WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "GartyMoE"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "gartymoe"
+
+
+def default_server() -> str:
+    """The engine delivered with the application, or the one compiled beside it."""
+    root, exe = Path(__file__).resolve().parents[2], "llama-server.exe" if WINDOWS else "llama-server"
+    for folder in ("engine", "engine/bin", "engine/build/bin/Release", "engine/build/bin"):
+        if (root / folder / exe).is_file():
+            return str(root / folder / exe)
+    return ""
+
+
+def nvidia_driver() -> str | None:
+    """Version of the driver, None without an NVIDIA driver."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"], stdin=subprocess.DEVNULL, capture_output=True, timeout=15, creationflags=FLAGS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(rb"^(\d+[\d.]*)", r.stdout, re.M)
+    return m[1].decode() if m and r.returncode == 0 else None
+
+
+def has_avx2() -> bool:
+    try:
+        if WINDOWS:
+            return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))
+        return sys.platform != "linux" or " avx2 " in Path("/proc/cpuinfo").read_text()
+    except (OSError, AttributeError):
+        return True  # unknown: let the engine try
+
+
+def why_no_gpu(driver: str | None) -> str:
+    """For the user, when the engine finds no GPU."""
+    if driver is None:
+        return ("Aucun pilote NVIDIA trouvé. GartyMoE a besoin d'une carte NVIDIA GeForce GTX 16, RTX 20 ou plus récente, "
+                f"avec le pilote {MIN_DRIVER} ou plus récent (à télécharger sur nvidia.com).")
+    if int(driver.split(".")[0]) < MIN_DRIVER:
+        return f"Le pilote NVIDIA {driver} est trop ancien. Installez la version {MIN_DRIVER} ou une plus récente depuis nvidia.com, puis redémarrez le PC."
+    return "Le pilote NVIDIA est présent, mais aucune carte compatible n'a été trouvée. Il faut une GeForce GTX 16, RTX 20 ou plus récente."
+
+
+def why_engine_failed(code: int | None) -> str:
+    """For the user, when the engine does not even start. Windows gives the reason in the exit code."""
+    if not has_avx2():
+        return "Le processeur ne gère pas AVX2, nécessaire au moteur (processeurs d'environ 2013 et après)."
+    code = None if code is None else code & 0xFFFFFFFF
+    if code == 0xC0000135:
+        return "Il manque un fichier du moteur, peut-être retiré par l'antivirus. Extrayez de nouveau GartyMoE en entier."
+    if code == 0xC000001D or code == (-4 & 0xFFFFFFFF):
+        return "Le moteur utilise une instruction que ce processeur ne connaît pas."
+    return "Le moteur ne démarre pas" + ("." if code is None else f" (code {code:#x}).")

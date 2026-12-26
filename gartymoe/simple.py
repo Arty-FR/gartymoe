@@ -13,6 +13,7 @@ from .activity import Activity, ActivityError, merge
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model
 from .placement import Plan, PlacementError
+from .system import default_server
 
 INK, MUTED, GRID, SURFACE, BLUE, GRAY, RED = "#191919", "#666666", "#e6e6e6", "#ffffff", "#257de0", "#a6a6a6", "#c62f2f"
 STATUS = {"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}
@@ -139,14 +140,6 @@ def describe(r: Result) -> list[str]:
     return out
 
 
-def default_server() -> str:
-    """The engine delivered with the application, or the one compiled beside it."""
-    root = Path(__file__).resolve().parents[2]
-    for p in sorted([*root.glob("engine/build/bin/Release/llama-server.exe"), *root.glob("engine/build/bin/llama-server"), *root.glob("engine/bin/llama-server*")]):
-        return str(p)
-    return ""
-
-
 class StartTab:
     def __init__(self, app, frame: ttk.Frame):
         self.app = app
@@ -241,12 +234,13 @@ class StartTab:
             self.open_model(path)
 
     def open_model(self, path):
-        server = self.settings.get("server") or default_server()
+        # the engine of this version first, or an update would keep the old one
+        server = default_server() or self.settings.get("server") or ""
         if not Path(server).is_file():
             server = filedialog.askopenfilename(title="Où est llama-server ?", filetypes=[("Moteur", "llama-server*")])
             if not server:
                 return
-        self.settings.update(server=server)
+            self.settings.update(server=server)
         self.save_settings()
         rpc = self.settings["rpc"]
 

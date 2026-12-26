@@ -1,4 +1,4 @@
-# Expert Profiler
+# GartyMoE
 
 Place les experts d'un modèle MoE sur plusieurs GPU, la mémoire système ou un GPU distant, selon l'usage réel qu'en font vos activités. Le routeur, la quantification et le contexte du modèle ne changent pas.
 
@@ -15,7 +15,7 @@ pip install .
 ## Application
 
 ```
-python -m expert_profiler ui lancement.bat
+python -m gartymoe ui lancement.bat
 ```
 
 1. Ouvrir le BAT qui lance `llama-server`. Il n'est jamais modifié.
@@ -36,13 +36,13 @@ Désactivé par défaut. Tout reste sur la machine, et aucun texte n'est enregis
 ## Ligne de commande
 
 ```
-python -m expert_profiler inspect modele.gguf
-python -m expert_profiler devices chemin/llama-server
-python -m expert_profiler profile lancement.bat applications agent -o profils
-python -m expert_profiler profile lancement.bat applications agent --part validation -o profils
-python -m expert_profiler optimize modele.gguf profils/applications.npz=70 profils/agent.npz=30 --target CUDA0=8000 --target CUDA1=6300 --target CPU=8000 -o plan.json
-python -m expert_profiler learn lancement.bat export-hermes.jsonl --dry-run -o donnees
-python -m expert_profiler launcher lancement.bat --plan plan.json --server chemin/llama-server -o nouveau.bat
+python -m gartymoe inspect modele.gguf
+python -m gartymoe devices chemin/llama-server
+python -m gartymoe profile lancement.bat applications agent -o profils
+python -m gartymoe profile lancement.bat applications agent --part validation -o profils
+python -m gartymoe optimize modele.gguf profils/applications.npz=70 profils/agent.npz=30 --target CUDA0=8000 --target CUDA1=6300 --target CPU=8000 -o plan.json
+python -m gartymoe learn lancement.bat export-hermes.jsonl --dry-run -o donnees
+python -m gartymoe launcher lancement.bat --plan plan.json --server chemin/llama-server -o nouveau.bat
 ```
 
 Fichiers : un **profil d'activité** (`.npz`) décrit l'usage des experts et peut servir sur une autre machine avec le même modèle. Un **plan** (`.json`) associe chaque expert à un périphérique. Le fichier `.placement` est la version lue par le moteur.

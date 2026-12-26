@@ -3,9 +3,9 @@ import unittest
 
 import numpy as np
 
-from expert_profiler import learn
-from expert_profiler.activity import DECODE, Activity
-from expert_profiler.placement import Target
+from gartymoe import learn
+from gartymoe.activity import DECODE, Activity
+from gartymoe.placement import Target
 
 from .test_core import MODEL, TempCase
 

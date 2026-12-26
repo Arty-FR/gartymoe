@@ -3,12 +3,12 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from expert_profiler import autotune, session
-from expert_profiler.autotune import Candidate, Goals, Result, Tuner, choose, pareto
-from expert_profiler.config import Config
-from expert_profiler.gguf import read_model
-from expert_profiler.hardware import Device
-from expert_profiler.memory import Usage
+from gartymoe import autotune, session
+from gartymoe.autotune import Candidate, Goals, Result, Tuner, choose, pareto
+from gartymoe.config import Config
+from gartymoe.gguf import read_model
+from gartymoe.hardware import Device
+from gartymoe.memory import Usage
 from tests.test_core import activity, moe_tensors, write_gguf
 
 

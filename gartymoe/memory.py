@@ -11,7 +11,6 @@ from .config import Config
 # options of llama-server that the tool does not know, with their number of values
 SERVER_ONLY = {"--host": 1, "--port": 1, "--metrics": 0, "--jinja": 0, "--parallel": 1, "--no-warmup": 0, "--spec-draft-n-max": 1, "--spec-draft-n-min": 1,
                "--spec-draft-p-min": 1, "--no-mmproj": 0, "--fit": 1, "--cache-ram": 1, "--alias": 1, "--api-key": 1, "-t": 1}
-_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
 class MemoryError_(RuntimeError):
@@ -47,7 +46,7 @@ def estimate(config: Config, timeout: float = 120) -> dict[str, Usage]:
     exe = tool_path(config.server)
     if not exe.is_file():
         raise MemoryError_(f"outil absent : {exe}")
-    r = subprocess.run([str(exe), *args, "--fit-print", "on"], env={**os.environ, **config.env}, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, creationflags=_FLAGS)
+    r = subprocess.run([str(exe), *args, "--fit-print", "on"], env={**os.environ, **config.env}, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, creationflags=FLAGS)
     out = {}
     for line in r.stdout.decode("utf-8", "replace").splitlines():
         f = line.split()

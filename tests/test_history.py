@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from expert_profiler import history
+from gartymoe import history
 
 from .test_core import MODEL, TempCase
 

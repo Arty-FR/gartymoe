@@ -1,4 +1,4 @@
-"""Desktop application: python -m expert_profiler ui"""
+"""Desktop application: python -m gartymoe ui"""
 from __future__ import annotations
 
 import json
@@ -13,12 +13,13 @@ from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
-from . import __version__, hardware, session
+from . import __version__, hardware, session, versions
 from .activity import DECODE, TRACE_HEADER, Activity, ActivityError, merge, trace_header, trace_records
 from .config import Config, start
 from .gguf import read_model
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, device_mib, evaluate
 from .simple import StartTab
+from .system import data_folder
 from .views import PALETTE, grid, rank_order, to_ppm
 
 
@@ -41,7 +42,7 @@ class App:
         self.events: queue.Queue = queue.Queue()
         self.photo = None
         self.dirty = True
-        root.title(f"Expert Profiler {__version__}")
+        root.title(f"GartyMoE {__version__}")
         root.geometry("1320x860")
         root.minsize(900, 600)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -56,6 +57,9 @@ class App:
         ttk.Button(top, text="Ouvrir un BAT ou une configuration...", command=self.open_config).pack(side="left")
         self.stop_button = ttk.Button(top, text="Annuler la tâche", command=self.stop_task, state="disabled")
         self.stop_button.pack(side="right")
+        self.root_folder = versions.root()
+        if self.root_folder:
+            ttk.Button(top, text="Versions...", command=self.show_versions).pack(side="right", padx=8)
         self.status = tk.StringVar(value="Aucune configuration")
         ttk.Label(top, textvariable=self.status).pack(side="right", padx=12)
         self.info = tk.StringVar(value="Choisissez un modèle ci-dessous, ou ouvrez le BAT qui lance déjà llama-server : il ne sera pas modifié.")
@@ -66,6 +70,56 @@ class App:
             frame = ttk.Frame(self.tabs, padding=8)
             self.tabs.add(frame, text=title)
             build(frame)
+
+    def show_versions(self):
+        """Update from a file chosen by the user, and return to an older version. Nothing is downloaded."""
+        base, top = self.root_folder, tk.Toplevel(self.root)
+        top.title("Versions de GartyMoE")
+        top.transient(self.root)
+        box = tk.Listbox(top, width=46, height=8)
+        box.pack(padx=12, pady=(12, 6), fill="both", expand=True)
+        ttk.Label(top, text="Vos profils, réglages et résultats sont gardés dans toutes les versions.").pack(padx=12)
+
+        def fill():
+            box.delete(0, "end")
+            for name in versions.installed(base):
+                notes = [t for t, ok in (("ouverte", name == __version__), ("utilisée au prochain démarrage", name == versions.current(base))) if ok]
+                box.insert("end", name + (f"   ({', '.join(notes)})" if notes else ""))
+
+        def act(action):
+            picked = box.curselection()
+            if not picked:
+                return
+            try:
+                action(base, versions.installed(base)[picked[0]])
+            except (versions.VersionError, OSError) as e:
+                messagebox.showerror("Versions", str(e), parent=top)
+            fill()
+
+        def delete(base, name):
+            if name == __version__:
+                raise versions.VersionError("cette version est ouverte")
+            if messagebox.askyesno("Versions", f"Supprimer la version {name} ? Vos données ne sont pas touchées.", parent=top):
+                versions.remove(base, name)
+
+        def update():
+            path = filedialog.askopenfilename(parent=top, title="Archive de GartyMoE", filetypes=[("Archive", "*.zip")])
+            if path:
+                def done(name):
+                    if top.winfo_exists():
+                        fill()
+                    if messagebox.askyesno("Versions", f"La version {name} est installée. L'utiliser au prochain démarrage ?"):
+                        versions.activate(base, name)
+                        if top.winfo_exists():
+                            fill()
+                self.run("Installation de la mise à jour", lambda: versions.add(base, Path(path), self.progress), done)
+        bar = ttk.Frame(top, padding=12)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Utiliser cette version", command=lambda: act(versions.activate)).pack(side="left")
+        ttk.Button(bar, text="Installer une archive...", command=update).pack(side="left", padx=8)
+        ttk.Button(bar, text="Supprimer", command=lambda: act(delete)).pack(side="left")
+        fill()
+        return top
 
     def build_start(self, frame):
         self.start = StartTab(self, frame)
@@ -626,7 +680,7 @@ class App:
 
 def main(config: str | None = None, folder: str | None = None):
     root = tk.Tk()
-    app = App(root, Path(folder) if folder else Path.home() / "ExpertProfiler")
+    app = App(root, Path(folder) if folder else data_folder())
     if config:
         root.after(200, app.load_config, config)
     root.mainloop()

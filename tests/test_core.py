@@ -5,12 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from expert_profiler import hardware
-from expert_profiler.activity import DECODE, PREFILL, Activity, ActivityError, merge, read_legacy_csv, read_trace
-from expert_profiler.autotune import neutral_activity
-from expert_profiler.config import Config
-from expert_profiler.gguf import GGML_TYPES, GGUFError, list_models, read_model
-from expert_profiler.placement import Plan, PlacementError, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
+from gartymoe import hardware
+from gartymoe.activity import DECODE, PREFILL, Activity, ActivityError, merge, read_legacy_csv, read_trace
+from gartymoe.autotune import neutral_activity
+from gartymoe.config import Config
+from gartymoe.gguf import GGML_TYPES, GGUFError, list_models, read_model
+from gartymoe.placement import Plan, PlacementError, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
 
 MODEL = {"arch": "qwen4exp", "name": "t", "fingerprint": "f", "n_layer": 3, "n_auxiliary": 1, "n_expert": 16, "n_expert_used": 2}
 

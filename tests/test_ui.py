@@ -9,12 +9,12 @@ from unittest import mock
 
 import numpy as np
 
-from expert_profiler import autotune, hardware, session
-from expert_profiler.activity import DECODE, Activity
-from expert_profiler.config import Config
-from expert_profiler.gguf import read_model
-from expert_profiler.ui import App
-from expert_profiler.views import grid, rank_order, to_ppm
+from gartymoe import autotune, hardware, session
+from gartymoe.activity import DECODE, Activity
+from gartymoe.config import Config
+from gartymoe.gguf import read_model
+from gartymoe.ui import App
+from gartymoe.views import grid, rank_order, to_ppm
 
 from .test_core import moe_tensors, write_gguf, write_split
 
@@ -65,7 +65,7 @@ class Window(unittest.TestCase):
     def test_plan_and_live(self):
         app = self.app
         devices = [hardware.Device("CUDA0", "G", "gpu", 100, 100), hardware.Device("CPU", "C", "cpu", 1000, 1000)]
-        with mock.patch("expert_profiler.ui.hardware.detect", return_value=devices):
+        with mock.patch("gartymoe.ui.hardware.detect", return_value=devices):
             app.load_config(self.dir / "c.json")
             self.wait(lambda: app.targets)
         model = read_model(self.dir / "m.gguf").to_dict()
@@ -111,7 +111,7 @@ class Window(unittest.TestCase):
         devices = [hardware.Device("CUDA0", "G", "gpu", 12000, 11000), hardware.Device("CPU", "C", "cpu", 32000, 30000)]
         paths = write_split(self.dir, "big", [moe_tensors([0], 16), moe_tensors([1], 16), moe_tensors([2], 16)], {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2, "context_length": 1 << 20})
         tab.settings["server"] = str(self.dir / "srv.exe")
-        with mock.patch("expert_profiler.simple.hardware.detect", return_value=devices):
+        with mock.patch("gartymoe.simple.hardware.detect", return_value=devices):
             tab.open_model(paths[2])  # any part of the model
             self.wait(lambda: app.model)
         self.assertEqual(app.config.get("-m"), str(paths[0]))
@@ -130,7 +130,7 @@ class Window(unittest.TestCase):
         def collect(config, model, rows, *_):
             collected.extend(k for k, _ in rows)
             return {k: autotune.neutral_activity(app.model) for k, _ in rows}
-        with mock.patch.object(autotune.Tuner, "run", run), mock.patch("expert_profiler.autotune.estimate", return_value={}), mock.patch("expert_profiler.simple.session.collect", collect):
+        with mock.patch.object(autotune.Tuner, "run", run), mock.patch("gartymoe.autotune.estimate", return_value={}), mock.patch("gartymoe.simple.session.collect", collect):
             tab.optimize()
             self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
             n = len(collected)
@@ -162,7 +162,7 @@ class Window(unittest.TestCase):
         self.assertIs(tab.chosen, r)
         self.assertIsNotNone(app.plan)  # shown in the tab of the experts
         self.assertGreater(app.counts.sum(), 0)
-        with mock.patch("expert_profiler.simple.autotune.open_launcher") as opened:
+        with mock.patch("gartymoe.simple.autotune.open_launcher") as opened:
             tab.launch()
             text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
             self.assertIn(paths[0].name, text)
@@ -182,7 +182,7 @@ class Window(unittest.TestCase):
             autotune.neutral_activity(app.model).save(folder / f"9-{sessions[0].key}.npz")
             return 1
         with mock.patch("tkinter.filedialog.askopenfilenames", return_value=[str(self.dir / "h.json")]), mock.patch("tkinter.messagebox.askyesno", return_value=True), \
-                mock.patch("expert_profiler.autotune.estimate", return_value={}), mock.patch("expert_profiler.simple.history.replay", replay):
+                mock.patch("gartymoe.autotune.estimate", return_value={}), mock.patch("gartymoe.simple.history.replay", replay):
             tab.import_history()
             self.wait(lambda: "(6)" in tab.mine_text.get())
         with mock.patch("tkinter.messagebox.askyesno", return_value=True):

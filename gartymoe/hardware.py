@@ -8,8 +8,9 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .system import FLAGS, nvidia_driver, why_engine_failed, why_no_gpu
+
 _DEVICE = re.compile(r"^\s+(\S+): (.+) \((\d+) MiB, (\d+) MiB free\)\s*$")
-_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
 @dataclass
@@ -30,7 +31,7 @@ class Device:
 
 def _run(cmd: list[str], timeout: float) -> str:
     try:
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, creationflags=_FLAGS)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, creationflags=FLAGS)
         return r.stdout.decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -97,10 +98,17 @@ def cpu_name() -> str:
 
 
 def detect(server: str | Path, rpc: str = "") -> list[Device]:
-    text = _run([str(server), *(["--rpc", rpc] if rpc else []), "--list-devices"], 60)
+    cmd = [str(server), *(["--rpc", rpc] if rpc else []), "--list-devices"]
+    text = _run(cmd, 60)
     if "Available devices" not in text:
-        raise RuntimeError(f"{server} ne liste pas ses peripheriques")
+        try:
+            code = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, creationflags=FLAGS).returncode
+        except (OSError, subprocess.TimeoutExpired):
+            code = None
+        raise RuntimeError(why_engine_failed(code))
     devices = parse_devices(text)
+    if not any(d.kind == "gpu" for d in devices):
+        raise RuntimeError(why_no_gpu(nvidia_driver()))
     query = "name,uuid,pci.bus_id,memory.total,pcie.link.gen.max,pcie.link.width.current"
     attach_nvidia(devices, parse_nvidia_smi(_run(["nvidia-smi", f"--query-gpu={query}", "--format=csv,noheader,nounits"], 15)))
     total, free = system_memory()

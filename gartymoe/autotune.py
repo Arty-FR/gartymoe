@@ -1,4 +1,4 @@
-"""ExpertFlow: finds the server settings and the placement for a model, a machine and the goals of the user.
+"""GartyMoE: finds the server settings and the placement for a model, a machine and the goals of the user.
 
 The memory of a candidate is computed by the engine without loading the model, so only the candidates that fit are measured.
 The search tunes the settings that do not depend on each other one after the other, then walks along the contexts, and keeps the speed/context Pareto front.
@@ -25,9 +25,10 @@ from . import learn, session
 from .activity import DECODE, Activity
 from .config import Config
 from .gguf import Model
-from .hardware import _FLAGS, Device
+from .hardware import Device
 from .memory import MemoryError_, estimate
 from .placement import DEFAULT_COSTS, Plan, PlacementError, Target, build_plan, device_mib, evaluate
+from .system import FLAGS
 
 FORMAT, VERSION = "expertflow-results", 1
 CONTEXTS = [32768, 65536, 131072, 196608, 262144, 393216, 524288, 655360, 786432, 1048576]
@@ -163,7 +164,7 @@ class Watch:
 
     def _read(self):
         try:
-            r = subprocess.run(["nvidia-smi", "--query-gpu=uuid,memory.used", "--format=csv,noheader,nounits"], stdin=subprocess.DEVNULL, capture_output=True, timeout=10, creationflags=_FLAGS)
+            r = subprocess.run(["nvidia-smi", "--query-gpu=uuid,memory.used", "--format=csv,noheader,nounits"], stdin=subprocess.DEVNULL, capture_output=True, timeout=10, creationflags=FLAGS)
         except (OSError, subprocess.TimeoutExpired):
             return
         for line in r.stdout.decode("utf-8", "replace").splitlines():

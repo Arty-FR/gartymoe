@@ -1,4 +1,4 @@
-"""Command line: python -m expert_profiler <command> --help"""
+"""Command line: python -m gartymoe <command> --help"""
 from __future__ import annotations
 
 import argparse
@@ -221,7 +221,7 @@ def cmd_ui(args):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(prog="expert_profiler", description="Placement des experts des modeles MoE pour llama.cpp")
+    ap = argparse.ArgumentParser(prog="gartymoe", description="Placement des experts des modeles MoE pour llama.cpp")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(required=True, metavar="commande")
 
