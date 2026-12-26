@@ -80,7 +80,7 @@ def compile_launchers(work: Path, version: str, vars_file: Path) -> None:
     numbers = ",".join((version.split("-")[0].split(".") + ["0"])[:4])
     (work / "app.rc").write_text(f'''1 ICON "gartymoe.ico"
 1 VERSIONINFO FILEVERSION {numbers} PRODUCTVERSION {numbers}
-{{ BLOCK "StringFileInfo" {{ BLOCK "040904b0" {{ VALUE "ProductName", "GartyMoE" VALUE "FileDescription", "GartyMoE" VALUE "ProductVersion", "{version}" VALUE "LegalCopyright", "MIT License" }} }}
+{{ BLOCK "StringFileInfo" {{ BLOCK "040904b0" {{ VALUE "ProductName", "GartyMoE" VALUE "FileDescription", "GartyMoE" VALUE "ProductVersion", "{version}" VALUE "CompanyName", "arty" VALUE "LegalCopyright", "Copyright (c) 2026 arty and GartyMoE contributors. MIT License" }} }}
 BLOCK "VarFileInfo" {{ VALUE "Translation", 0x409, 1200 }} }}
 ''', encoding="ascii")
     source, base = HERE / "launcher.c", Path(sys.base_prefix)
