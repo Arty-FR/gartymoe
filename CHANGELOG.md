@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.4] - unreleased
+## [0.1.4] - 2026-12-26
 
 ### Fixed
 - Gemma 4: the application accepted the model, then the engine refused it ("unsupported expert tier tensor"). The converted files have one scale per expert, now applied.
