@@ -52,8 +52,8 @@ class Window(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         write_gguf(self.dir / "m.gguf", "qwen4exp", moe_tensors([0, 1, 2], 16), {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2})
-        (self.dir / "srv.exe").write_bytes(b"")
-        Config(str(self.dir / "srv.exe"), ["-m", str(self.dir / "m.gguf"), "--device", "CUDA0"]).save(self.dir / "c.json")
+        (self.dir / "llama-server.exe").write_bytes(b"")
+        Config(str(self.dir / "llama-server.exe"), ["-m", str(self.dir / "m.gguf"), "--device", "CUDA0"]).save(self.dir / "c.json")
         self.app = App(self.root, self.dir / "data")
         self.addCleanup(self.close)
 
@@ -120,7 +120,7 @@ class Window(unittest.TestCase):
         app, tab = self.app, self.app.start
         devices = [hardware.Device("CUDA0", "G", "gpu", 12000, 11000), hardware.Device("CPU", "C", "cpu", 32000, 30000)]
         paths = write_split(self.dir, "big", [moe_tensors([0], 16), moe_tensors([1], 16), moe_tensors([2], 16)], {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2, "context_length": 1 << 20})
-        tab.settings["server"] = str(self.dir / "srv.exe")
+        tab.settings["server"] = str(self.dir / "llama-server.exe")
         with mock.patch("gartymoe.simple.hardware.detect", return_value=devices):
             tab.open_model(paths[2])  # any part of the model
             self.wait(lambda: app.model)
