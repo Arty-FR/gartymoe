@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from dataclasses import replace
@@ -98,6 +99,29 @@ class Autotune(unittest.TestCase):
             again = self.tuner(level=level, balance=0.0)
             again.search()
             self.assertEqual(again.measured, 0)  # known results are used again
+
+    def test_update_keeps_results(self):
+        """An update with the same engine keeps the results, and their launchers start the engine of the new version."""
+        old = self.tuner(level="rapide")
+        folders = [old.folder / name for name in ("0.1", "0.2", "0.3")]
+        for i, f in enumerate(folders):
+            f.mkdir()
+            (f / "llama-server.exe").write_bytes(b"server")
+            (f / "llama.dll").write_bytes(b"other" if i == 2 else b"same")
+            os.utime(f / "llama.dll", (1000 * (i + 1),) * 2)
+        paths = []
+        for i, f in enumerate(folders):
+            t = self.tuner(level="rapide")
+            t.base.server = str(f / "llama-server.exe")
+            t.store = autotune.Store(t.folder, t.model, t.devices, t.base.server)
+            paths.append(t.store.path)
+            rs = t.search()
+            self.assertEqual(t.measured == 0, i == 1)
+            for r in rs:
+                if r.launcher:
+                    self.assertIn(str(f), Path(r.launcher).read_text(encoding="utf-8"))
+        self.assertEqual(paths[0], paths[1])
+        self.assertNotEqual(paths[1], paths[2])
 
     def test_allocation_failure(self):
         class Tight(FakeTuner):

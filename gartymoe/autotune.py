@@ -153,7 +153,8 @@ class Store:
 
     def __init__(self, folder: Path, model: Model, devices: list[Device], server: str | Path):
         server = Path(server)
-        stamp = [(p.name, p.stat().st_size, int(p.stat().st_mtime)) for p in sorted(server.parent.glob("*")) if p.suffix in (".dll", ".so", ".exe", "")
+        # the content, not the dates: an update of the application with the same engine keeps the results
+        stamp = [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(server.parent.glob("*")) if p.suffix in (".dll", ".so", ".exe", "")
                  and p.is_file()] if server.exists() else []
         machine = json.dumps([platform.system(), *([d.id, d.name, d.total_mib] for d in devices), *stamp])
         self.path = folder / f"{model.fingerprint[:12]}-{hashlib.sha256(machine.encode()).hexdigest()[:12]}.json"
@@ -344,7 +345,7 @@ class Tuner:
                                                         self.activity.meta, sorted(self.base.env.items()), self.base.args,
                                                         *[(a.meta, int(a.counts.sum())) for a in self.sessions]], default=str).encode()).hexdigest()[:8]
         self.tried += 1
-        if key in self.store.results:
+        if key in self.store.results and self.relocate(self.store.results[key]):
             self.progress(tr(f"{c.context} tokens : resultat deja connu", f"{c.context} tokens: result already known"))
             self.on_result(self.store.results[key])
             return self.store.results[key]
@@ -381,6 +382,21 @@ class Tuner:
         self.on_result(r)
         self.progress(f"  {r.speed:.1f} t/s" if r.ok else tr(f"  rejete ({r.status}) : {r.detail}", f"  rejected ({r.status}): {r.detail}"))
         return r
+
+    def relocate(self, r: Result) -> bool:
+        """The launcher of a known result starts the engine used now, not the one of an older version. False if it is lost."""
+        if not r.launcher:
+            return True
+        launcher = Path(r.launcher)
+        saved = launcher.with_suffix(".config.json")
+        if not launcher.is_file() or not saved.is_file():
+            return False
+        k = Config.load(saved)
+        if k.server != self.base.server:
+            k.server, k.cwd = self.base.server, self.base.cwd
+            launcher.write_text(k.to_shell() if launcher.suffix == ".sh" else k.to_bat(), encoding="utf-8", newline="")
+            k.save(saved)
+        return True
 
     def run(self, k: Config, r: Result, log: Path) -> None:
         _, tokens, count = LEVELS[self.goals.level]
