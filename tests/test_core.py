@@ -306,7 +306,8 @@ class Launch(TempCase):
         self.assertEqual((c.get("--host"), c.get("--api-key"), c.env.get("LLAMA_API_KEY")), ("127.0.0.1", "", None))
         for name, text in (("a.bat", c.to_bat()), ("a.sh", c.to_shell())):
             (self.dir / name).write_text(text, encoding="utf-8", newline="")
-            out = write_launcher(SimpleNamespace(launcher=str(self.dir / name)), self.dir / ("o" + name), {"LLAMA_API_KEY": "k1"}, "0.0.0.0").read_text(encoding="utf-8")
+            out = write_launcher(SimpleNamespace(launcher=str(self.dir / name)), self.dir / ("o" + name), {"LLAMA_API_KEY": "k1"}, "0.0.0.0", 9123).read_text(encoding="utf-8")
+            self.assertRegex(out, r"--port[\s\\^]+9123\s")
             self.assertRegex(out, r"--host[\s\\^]+0\.0\.0\.0\s")
             self.assertNotIn("127.0.0.1", out)
             self.assertIn("LLAMA_API_KEY=k1", out)

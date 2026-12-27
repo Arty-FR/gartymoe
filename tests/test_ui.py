@@ -1,4 +1,5 @@
 import json
+import socket
 import struct
 import tempfile
 import threading
@@ -293,6 +294,31 @@ class Window(unittest.TestCase):
         self.assertIn("sans clé", app.banner_detail.cget("text"))
         self.assertFalse(app.key_button.winfo_manager())
         app.server = None
+
+        with socket.socket() as busy, mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"), mock.patch("gartymoe.simple.messagebox") as box:
+            before = tab.port()
+            for wrong in ("", "80", "70000", "abcd"):
+                tab.port_text.set(wrong)
+                tab.set_port()
+                self.assertEqual(tab.port(), 0)
+                self.assertIn("1024", tab.lan_text.get())
+                self.assertFalse(tab.port_ready())
+            busy.bind(("127.0.0.1", 0))
+            busy.listen()
+            tab.port_text.set(str(busy.getsockname()[1]))
+            self.assertFalse(tab.port_ready())
+            self.assertIn("déjà utilisé", box.showinfo.call_args[0][1])
+            port = autotune.free_port(18200)
+            tab.port_text.set(str(port))
+            tab.set_port()
+            self.assertIn(f"192.0.2.7:{port}/v1", tab.lan_text.get())
+            self.assertEqual(json.loads(tab.settings_path.read_text(encoding="utf-8"))["port"], port)
+            server, text = launch()
+            self.assertRegex(text, rf"--port[\s\\^]+{port}\s")
+            self.assertEqual((server.port, server.shared), (port, f"http://192.0.2.7:{port}/v1"))
+            tab.port_text.set(str(before))
+            tab.set_port()
+
         with mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
             tab.ask_key.set(True)
             tab.set_access()

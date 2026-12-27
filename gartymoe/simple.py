@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import secrets
 import socket
 import tkinter as tk
@@ -27,6 +28,10 @@ def status(r: Result) -> str:
     return tr({"memory": "mémoire insuffisante", "crash": "arrêt du serveur", "unstable": "résultats instables"}.get(r.status, r.status), {"memory": "not enough memory", "crash": "server stopped", "unstable": "unstable results"}.get(r.status, r.status))
 
 
+def port_error() -> str:
+    return tr("Port non valable : un nombre entre 1024 et 65535", "Not a valid port: a number between 1024 and 65535")
+
+
 def level_name(key: str) -> str:
     return tr({"rapide": "rapide", "approfondi": "approfondi", "exhaustif": "exhaustif"}[key], {"rapide": "quick", "approfondi": "thorough", "exhaustif": "exhaustive"}[key])
 
@@ -40,7 +45,7 @@ class Chart(tk.Canvas):
     LEFT, RIGHT, TOP, BOTTOM = 52, 24, 34, 44
 
     def __init__(self, parent, on_choose):
-        super().__init__(parent, bg=SURFACE, highlightthickness=0, height=300)
+        super().__init__(parent, bg=SURFACE, highlightthickness=0, height=220)
         self.on_choose, self.results, self.chosen, self.points = on_choose, [], None, []
         self.bind("<Configure>", lambda _: self.draw())
         self.bind("<Motion>", self.hover)
@@ -226,12 +231,18 @@ class StartTab:
         ttk.Label(network, text=tr("Qui peut utiliser le serveur :", "Who can use the server:")).pack(side="left")
         for text, value in ((tr("Ce PC seulement", "This PC only"), False), (tr("Réseau local", "Local network"), True)):
             ttk.Radiobutton(network, text=text, variable=self.lan, value=value, command=self.set_access).pack(side="left", padx=(10, 0))
-        self.lan_frame = ttk.Frame(network)
+        ttk.Label(network, text=tr("Port :", "Port:")).pack(side="left", padx=(18, 4))
+        self.port_text = tk.StringVar()
+        entry = ttk.Entry(network, textvariable=self.port_text, width=7)
+        entry.pack(side="left")
+        for event in ("<KeyRelease>", "<FocusOut>"):
+            entry.bind(event, lambda _: self.set_port())
+        self.lan_frame = ttk.Frame(right)
         self.lan_text = tk.StringVar()
         self.ask_key = tk.BooleanVar(value=self.settings.get("ask_key", True))
-        ttk.Checkbutton(self.lan_frame, text=tr("Demander une clé", "Ask for a key"), variable=self.ask_key, command=self.set_access).pack(side="left", padx=(14, 0))
+        self.key_check = ttk.Checkbutton(network, text=tr("Demander une clé", "Ask for a key"), variable=self.ask_key, command=self.set_access)
         self.lan_entry = ttk.Entry(self.lan_frame, textvariable=self.lan_text, state="readonly")
-        self.lan_entry.pack(side="left", padx=(14, 0))
+        self.lan_entry.pack(side="left")
         self.lan_note = ttk.Label(right, foreground=MUTED, justify="left", wraplength=780)
         self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
         ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
@@ -254,7 +265,7 @@ class StartTab:
 
     def state(self) -> dict:
         """What the user chose and measured, without any text of the current language."""
-        plain = {k: getattr(self, k).get() for k in ("balance", "min_speed", "ram", "vram", "rpc", "mine", "learn")}
+        plain = {k: getattr(self, k).get() for k in ("balance", "min_speed", "ram", "vram", "rpc", "mine", "learn", "port_text")}
         contexts = {tokens(n): n for n in autotune.CONTEXTS}
         return {"plain": plain, "context": contexts.get(self.min_context.get()), "level": next(k for k, name in self.level_names.items() if name == self.level.get()),
                 "uses": [var.get() for _, var in self.uses], "results": self.results, "chosen": self.chosen}
@@ -300,6 +311,7 @@ class StartTab:
         gpus = ", ".join(tr(f"{d.name} ({number(d.free_mib / 1024)} Gio libres)", f"{d.name} ({number(d.free_mib / 1024)} GiB free)") for d in devices)
         self.model_text.set(tr(f"{model.name}\n{number(model.size / 2**30)} Gio{parts}, contexte jusqu'à {tokens(model.n_ctx_train)}\n{gpus}", f"{model.name}\n{number(model.size / 2**30)} GiB{parts}, context up to {tokens(model.n_ctx_train)}\n{gpus}"))
         self.devices, self.results = devices, []
+        self.port_text.set(str(self.settings.get("port") or self.app.config.get("--port") or 8080))
         self.show_access()
         self.count_sessions()
         self.refresh(None)
@@ -313,7 +325,28 @@ class StartTab:
     # access from other machines
 
     def port(self) -> int:
-        return int(self.app.config.get("--port") or 8080) if self.app.config else 0
+        """Port of the server, 0 without a model or if what is written is not a port."""
+        text = self.port_text.get().strip()
+        return int(text) if self.app.config and re.fullmatch(r"[0-9]{4,5}", text) and 1024 <= int(text) <= 65535 else 0
+
+    def set_port(self):
+        if self.port() and self.port() != self.settings.get("port"):
+            self.settings["port"] = self.port()  # the same one afterwards, the other programs keep it
+            self.save_settings()
+        self.show_access()
+
+    def port_ready(self) -> bool:
+        """The port is valid and free; tells the user otherwise."""
+        port = self.port()
+        if not port:
+            messagebox.showerror("Port", port_error())
+            return False
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                messagebox.showinfo(tr("Serveur", "Server"), tr(f"Le port {port} est déjà utilisé, par un serveur ou un autre programme. Fermez-le ou choisissez un autre port.", f"Port {port} is already in use, by a server or another program. Close it or choose another port."))
+                return False
+        self.set_port()
+        return True
 
     def shared(self) -> tuple[str, str]:
         """(address, key) for the other machines, empty when the server stays on this PC. No key if the user does not want one."""
@@ -327,9 +360,12 @@ class StartTab:
     def show_access(self):
         if not self.lan.get():
             self.lan_frame.pack_forget()
+            self.key_check.pack_forget()
             self.lan_note.pack_forget()
             return
-        if not lan_address():
+        if self.app.config and not self.port():
+            text = port_error()
+        elif not lan_address():
             text = tr("Aucun réseau local trouvé", "No local network found")
         elif not self.port():
             text = tr("L'adresse s'affiche après le choix du modèle", "The address is shown once the model is chosen")
@@ -342,8 +378,9 @@ class StartTab:
                                       tr("Sans clé : tous les appareils de votre réseau peuvent utiliser le modèle. Donnez seulement l'adresse à l'autre programme.", "No key: every device of your network can use the model. Only give the address to the other program."))
                                 + tr(" Si Windows pose la question au lancement, autorisez les réseaux privés.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
                                      " If Windows asks at the start, allow private networks.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
-        self.lan_frame.pack(side="left")
-        self.lan_note.pack(anchor="w", pady=(0, 8), after=self.network_row)
+        self.key_check.pack(side="left", padx=(18, 0))
+        self.lan_frame.pack(anchor="w", pady=(0, 6), after=self.network_row)
+        self.lan_note.pack(anchor="w", pady=(0, 8), after=self.lan_frame)
 
     def measured(self) -> Config | None:
         """Every setting of the chosen configuration, as it was measured."""
@@ -365,7 +402,7 @@ class StartTab:
     def write(self, path) -> Path:
         """Launcher of the chosen configuration, with the access and the learning chosen here."""
         host, env = self.access()
-        return autotune.write_launcher(self.chosen, path, {**(self.recording() or {}), **env}, host)
+        return autotune.write_launcher(self.chosen, path, {**(self.recording() or {}), **env}, host, self.port())
 
     # sessions of the user
 
@@ -551,6 +588,9 @@ class StartTab:
                 self.refresh(r)
 
     def export(self):
+        if not self.port():
+            messagebox.showerror("Port", port_error())
+            return
         path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[(tr("Lanceur", "Launcher"), "*" + LAUNCHER)])
         if path and self.chosen:
             self.write(path)
@@ -563,13 +603,9 @@ class StartTab:
         if self.app.task:
             messagebox.showinfo(tr("Tâche en cours", "Task in progress"), tr("Attendez la fin de la tâche en cours ou annulez-la.", "Wait for the end of the current task or cancel it."))
             return
-        if not self.app.server_closed():
+        if not self.app.server_closed() or not self.port_ready():
             return
         port = self.port()
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", port)) == 0:
-                messagebox.showinfo(tr("Serveur", "Server"), tr(f"Le port {port} est déjà utilisé : un serveur tourne peut-être déjà.", f"Port {port} is already in use: a server may already be running."))
-                return
         autotune.open_launcher(self.write(self.app.folder / f"serveur{LAUNCHER}"))
         self.app.watch_server(port, True, *self.shared())
         self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))

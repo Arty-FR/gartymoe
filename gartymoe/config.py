@@ -64,6 +64,7 @@ class Config:
         for name in ACCESS_ENV:
             self.env.pop(name, None)
         self.set("--host", "127.0.0.1")
+        self.set("--port", self.get("--port") or "8080")  # written, so that the launcher can change it
 
     def environment(self) -> dict[str, str]:
         """Environment of the process: settings of another shell must not leak in the run."""

@@ -758,13 +758,14 @@ class App:
     def toggle_live(self):
         if self.live:
             self.stop_live()
-        elif self.ready() and not self.task and self.server_closed():
+        elif self.ready() and not self.task and self.server_closed() and self.start.port_ready():
             config = self.planned_config() if self.plan else self.settings()
             if not config:
                 return
             host, env = self.start.access()
             config.close_access()
             config.set("--host", host)
+            config.set("--port", str(self.start.port()))
             config.env.update(env)
             trace = self.folder / "direct.bin"
             trace.unlink(missing_ok=True)
