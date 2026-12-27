@@ -71,7 +71,8 @@ class Config:
         env.update({k: v for k, v in self.env.items() if v})
         return env
 
-    def use_placement(self, path: str, devices: list[str]) -> None:
+    def use_placement(self, path: str, devices: list[str], offload: bool = False) -> None:
+        """offload: a GPU computes the experts of the system memory for the large batches, the reading of a prompt."""
         for k in PLACEMENT_ENV:
             self.env.pop(k, None)
         self.env["LLAMA_EXPERT_PLACEMENT"] = path
@@ -89,7 +90,8 @@ class Config:
             self.set("--tensor-split", ",".join("0" if d.startswith("RPC") else split.get(d, "0") for d in gpus))
         if not any(d.startswith("RPC") for d in gpus):
             self.set("--rpc", None)
-        if "CPU" in devices and "--no-op-offload" not in self.args:
+        self.args = [a for a in self.args if a not in ("--op-offload", "--no-op-offload")]
+        if "CPU" in devices and not offload:
             self.args.append("--no-op-offload")  # the experts in system memory must stay on the CPU
 
     def use_first_part(self) -> "Config":

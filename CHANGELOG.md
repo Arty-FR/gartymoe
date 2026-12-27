@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - unreleased
+
+### Added
+- Long prompts are read much faster: 1.7 times with Qwen4 and 1.9 times with Gemma 4 for 16,384 tokens, 2.4 times with a context of one million tokens. The application uses the largest batch that fits (512, 256, 128 or 32 tokens). The generation on short questions is a little slower, 2 to 7 %.
+- The optimization measures the reading of a long text, shows it, and takes it into account to compare settings.
+
+### Fixed
+- Qwen4: with a context filled with about 12,000 tokens or more, the same question at temperature 0 could give different answers. The selected parts of the context are now always read in the same order.
+
 ## [0.1.5] - 2026-12-26
 
 ### Added

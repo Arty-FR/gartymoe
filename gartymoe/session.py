@@ -124,8 +124,8 @@ def mix(profiles: dict[str, Activity], weights: dict[str, float] | None = None) 
     return merge([(a, (weights or {}).get(name, 1.0)) for name, a in profiles.items()])
 
 
-def bench(config: Config, prompts: list[str], log_path: str | Path, n_predict: int = 256, repeat: int = 2, progress=print) -> dict:
-    """Speed without any profiling, greedy sampling."""
+def bench(config: Config, prompts: list[str], log_path: str | Path, n_predict: int = 256, repeat: int = 2, progress=print, reading: str = "") -> dict:
+    """Speed without any profiling, greedy sampling. reading: a long prompt, to measure the speed of the reading."""
     config = config.copy()
     for k in [k for k in config.env if k in ("LLAMA_EXPERT_TRACE", "LLAMA_EXPERT_PROFILE", "LLAMA_EXPERT_STATS")]:
         del config.env[k]
@@ -138,8 +138,11 @@ def bench(config: Config, prompts: list[str], log_path: str | Path, n_predict: i
                 t = x["timings"]
                 runs.append({"prompt": i, "repeat": r, "tokens": x["tokens"], "n": t["predicted_n"], "ms": t["predicted_ms"], "prompt_n": t["prompt_n"], "prompt_ms": t["prompt_ms"], "draft": t.get("draft_n", 0), "accepted": t.get("draft_n_accepted", 0)})
                 progress(f"[{len(runs)}/{repeat * len(prompts)}] {t['predicted_per_second']:.2f} t/s")
+        read = generate(port, reading, 1)["timings"] if reading else None
     rate = 1000 * sum(r["n"] for r in runs) / sum(r["ms"] for r in runs)
     # a pass of the main model gives one token plus the accepted drafts: independent of the luck of the drafts
     ms_pass = sum(r["ms"] for r in runs) / sum(r["n"] - r["accepted"] for r in runs)
     prompt = 1000 * sum(r["prompt_n"] for r in runs) / max(1e-9, sum(r["prompt_ms"] for r in runs))
+    if read:
+        prompt = 1000 * read["prompt_n"] / max(1e-9, read["prompt_ms"])
     return {"tokens_per_second": rate, "prompt_per_second": prompt, "ms_per_pass": ms_pass, "median": statistics.median(1000 * r["n"] / r["ms"] for r in runs), "runs": runs}

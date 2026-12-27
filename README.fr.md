@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.5.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
+> **Version expérimentale 0.1.6.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
 
 ## Ce que fait l'application
 
@@ -37,7 +37,16 @@ RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Wi
 |---:|---:|---:|---:|
 | 262 144 | 37,6 t/s | **51,8 t/s** | **1,38 fois plus rapide** |
 
-Avec ce modèle, llama.cpp lit plus vite un long prompt : 763 t/s contre 404 pour 16 384 tokens.
+**Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.6 ; médiane de trois séries alternées) :
+
+| | GartyMoE 0.1.5 | GartyMoE 0.1.6 | llama.cpp réglé pour lire vite |
+|---|---:|---:|---:|
+| Qwen4, contexte 393 216 | 403 t/s | **669 t/s** | 620 t/s |
+| Gemma 4, contexte 262 144 | 416 t/s | **770 t/s** | 793 t/s |
+| Génération qui suit, Qwen4 | 69,5 t/s | 62,5 t/s | 50,8 t/s |
+| Génération qui suit, Gemma 4 | 48,4 t/s | 49,4 t/s | 31,7 t/s |
+
+La colonne 0.1.5 vient d'autres séries du même jour. La lecture rapide coûte un peu sur les questions courtes : la génération était environ 2 % plus lente à 393 216 tokens et 7 % à 1 048 576. Les deux premiers tableaux ont été mesurés avant elle.
 
 Avec le MTP, la durée d'une passe est la comparaison juste : les textes diffèrent, donc le MTP n'accepte pas le même nombre de tokens. Le contexte est réservé mais pas rempli ; un contexte plein est plus lent dans les deux cas. « llama.cpp » est le même programme sans les options de GartyMoE. Méthode, autres réglages et limites : [benchmarks/README.md](benchmarks/README.md) (en anglais).
 

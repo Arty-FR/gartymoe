@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.5.** Windows only for now. Speed was measured on one machine with two models.
+> **Experimental, version 0.1.6.** Windows only for now. Speed was measured on one machine with two models.
 
 ## What it does
 
@@ -37,7 +37,16 @@ RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Wi
 |---:|---:|---:|---:|
 | 262,144 | 37.6 t/s | **51.8 t/s** | **1.38x faster** |
 
-With this model, llama.cpp reads a long prompt faster: 763 t/s against 404 for 16,384 tokens.
+**Reading a prompt of 16,384 tokens** (since 0.1.6; median of three alternated series):
+
+| | GartyMoE 0.1.5 | GartyMoE 0.1.6 | llama.cpp, set to read fast |
+|---|---:|---:|---:|
+| Qwen4, context 393,216 | 403 t/s | **669 t/s** | 620 t/s |
+| Gemma 4, context 262,144 | 416 t/s | **770 t/s** | 793 t/s |
+| Generation that follows, Qwen4 | 69.5 t/s | 62.5 t/s | 50.8 t/s |
+| Generation that follows, Gemma 4 | 48.4 t/s | 49.4 t/s | 31.7 t/s |
+
+The 0.1.5 column comes from other series of the same day. The fast reading costs a little on short questions: the generation was about 2 % slower at 393,216 tokens and 7 % at 1,048,576. The two first tables were measured before it.
 
 With MTP, the time per pass is the fair comparison: the texts differ, so MTP does not accept the same number of tokens. The context is reserved but not filled; a full context is slower for both. "llama.cpp" is the same program without the options of GartyMoE. Method, other settings and limits: [benchmarks/README.md](benchmarks/README.md).
 

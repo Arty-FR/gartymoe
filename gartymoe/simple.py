@@ -400,7 +400,7 @@ class StartTab:
 
         def work():
             tuner = Tuner(config, model, devices, autotune.neutral_activity(model), Goals(use_rpc=False), app.folder / "recherche", app.progress)
-            return history.replay(tuner.prepare(autotune.Candidate(32768))[0], model.to_dict(), picked, folder, progress=app.progress)
+            return history.replay(tuner.prepare(autotune.Candidate(32768, autotune.SMALL_UBATCH))[0], model.to_dict(), picked, folder, progress=app.progress)
 
         def done(n):
             self.count_sessions()
@@ -490,7 +490,7 @@ class StartTab:
             self.app.progress(tr(f"Observation du modèle : {len(missing)} utilisation(s) à découvrir", f"Observing the model: {len(missing)} use(s) to discover"))
             self.app.phase(tr("optimisation, étape 1 sur 2, observation du modèle", "optimization, step 1 of 2, observing the model"), 0.0, OBSERVE)
             neutral = Tuner(config, model, devices, autotune.neutral_activity(model), goals, folder / "recherche", self.app.progress)
-            first = neutral.prepare(autotune.Candidate(max(goals.min_context, 32768)))[0]
+            first = neutral.prepare(autotune.Candidate(max(goals.min_context, 32768), autotune.SMALL_UBATCH))[0]
             for key, a in zip(missing, session.collect(first, model.to_dict(), [(key, 1.0) for key in missing], folder / "serveur.log", 256, "train", self.app.progress).values()):
                 a.save(folder / f"{key}.npz")
                 found[key] = a
@@ -530,6 +530,7 @@ class StartTab:
         if chosen:
             context = thousands(chosen.candidate.context)
             self.summary.set(tr(f"Choix : {number(chosen.speed)} tokens par seconde avec un contexte de {context} tokens.\n", f"Choice: {number(chosen.speed)} tokens per second with a context of {context} tokens.\n")
+                             + (tr(f"Lecture d'un long texte : {number(chosen.prompt_speed, 0)} tokens par seconde.\n", f"Reading of a long text: {number(chosen.prompt_speed, 0)} tokens per second.\n") if chosen.prompt_speed else "")
                              + tr("Vitesse mesurée avec des conversations courtes : elle baisse quand le contexte se remplit.", "Speed measured with short conversations: it goes down as the context fills up."))
         elif any(r.ok for r in self.results):
             self.summary.set(tr("Aucune configuration mesurée ne respecte le contexte ou la vitesse minimum. Assouplissez l'objectif.", "No measured configuration reaches the minimum context or speed. Relax the goal."))

@@ -41,6 +41,12 @@ LEVELS = {"rapide": (5, 128, 3), "approfondi": (12, 192, 5), "exhaustif": (30, 2
 ENGINE = {"LLAMA_EXPERT_PARTIAL_SUM": "1", "GGML_SCHED_ASYNC_COPIES": "1", "LLAMA_QSA_GATHER": "1024", "LLAMA_KPOOL_CHUNK": "16384"}
 
 
+# sizes of the batches that read a prompt, the largest that fits is used. The large ones read much faster: the attention is computed in parts, which
+# keeps its memory small, and a GPU computes the experts of the system memory. The small one keeps them on the CPU
+UBATCHES, SMALL_UBATCH, QSA_CHUNK = (512, 256, 128, 32), 32, 32
+READ, WRITE = 2048, 512  # tokens of a typical exchange, to compare settings that trade the reading for the writing
+
+
 LAUNCHER = ".bat" if os.name == "nt" else ".sh"
 
 
@@ -78,9 +84,13 @@ class Goals:
 @dataclass
 class Candidate:
     context: int
-    ubatch: int = 32
+    ubatch: int = UBATCHES[0]
     draft: int = 2    # tokens drafted by the MTP module, 0: off
     threads: int = 4
+
+    @property
+    def fast_reading(self) -> bool:
+        return self.ubatch > SMALL_UBATCH
 
     def key(self) -> str:
         return f"c{self.context}-ub{self.ubatch}-d{self.draft}-t{self.threads}"
@@ -104,11 +114,19 @@ class Result:
     def ok(self) -> bool:
         return self.status == "ok"
 
+    @property
+    def pace(self) -> float:
+        """Tokens written per second in a typical exchange, with the time to read the prompt."""
+        return WRITE / (WRITE / self.speed + READ / self.prompt_speed) if self.speed and self.prompt_speed else self.speed
+
 
 def pareto(results: list[Result]) -> list[Result]:
-    """The results that no other one beats in both speed and context, by context."""
-    best, out = -1.0, []
-    for r in sorted((r for r in results if r.ok), key=lambda r: (-r.candidate.context, -r.speed)):
+    """The results that no other one beats in both speed and context, by context. The settings of a same context are compared with the reading."""
+    best, out, same = -1.0, [], {}
+    for r in results:
+        if r.ok and (r.candidate.context not in same or r.pace > same[r.candidate.context].pace):
+            same[r.candidate.context] = r
+    for r in sorted(same.values(), key=lambda r: (-r.candidate.context, -r.speed)):
         if r.speed > best:
             out.append(r)
             best = r.speed
@@ -224,10 +242,13 @@ class Tuner:
         if c.draft and self.model.n_auxiliary:
             k.set("--spec-type", "draft-mtp")
             k.set("--spec-draft-n-max", str(c.draft))
-            k.set("--spec-draft-n-ubatch", str(c.ubatch))
+            k.set("--spec-draft-n-ubatch", str(min(c.ubatch, SMALL_UBATCH)))
         else:
             for name in ("--spec-type", "--spec-draft-n-max", "--spec-draft-n-ubatch"):
                 k.set(name, None)
+        k.env.pop("LLAMA_QSA_CHUNK", None)
+        if c.fast_reading:
+            k.env["LLAMA_QSA_CHUNK"] = str(QSA_CHUNK)
         return k
 
     def dense(self, c: Candidate) -> dict:
@@ -239,7 +260,7 @@ class Tuner:
             path = self.folder / "tout-cpu.placement"
             plan.export_engine(path)
             k = self.config(c)
-            k.use_placement(engine_path(path), devices)
+            k.use_placement(engine_path(path), devices, c.fast_reading)
             self._memory[key] = estimate(k)
         return self._memory[key]
 
@@ -271,13 +292,23 @@ class Tuner:
         # a remote device costs more than the CPU for each layer: it only takes what the system memory cannot hold
         targets.append(Target("CPU", min(ram, rest + layer * 4), *DEFAULT_COSTS["cpu"]))
         if rest + layer * 4 > ram:
-            if not self.rpc:
+            if not self.rpc or c.fast_reading:  # the remote experts only work with the small batches
                 raise PlacementError(tr(f"il manque {rest - ram:.0f} Mio de memoire vive pour {c.context} tokens", f"{rest - ram:.0f} MiB of system memory missing for {c.context} tokens"))
             room = self.rpc[0].free_mib - 512
             if rest - ram > room:
                 raise PlacementError(tr(f"il manque {rest - ram - room:.0f} Mio, meme avec {self.rpc[0].id}", f"{rest - ram - room:.0f} MiB missing, even with {self.rpc[0].id}"))
             targets.append(Target(self.rpc[0].id, room, *DEFAULT_COSTS["rpc"]))
         return targets
+
+    def largest(self, c: Candidate) -> Candidate:
+        """The candidate with the largest batch that fits, at most its own."""
+        for n in sorted({c.ubatch, *(u for u in UBATCHES if u < c.ubatch)}, reverse=True):
+            try:
+                self.targets(replace(c, ubatch=n))
+                return replace(c, ubatch=n)
+            except PlacementError as e:
+                error = e
+        raise error
 
     def activity_for(self, c: Candidate, targets: list[Target]) -> Activity:
         if len(self.sessions) < learn.MIN_SESSIONS:
@@ -298,7 +329,7 @@ class Tuner:
         plan.save(path.with_suffix(".json"))
         plan.export_engine(path)
         k = self.config(c)
-        k.use_placement(engine_path(path), plan.devices)
+        k.use_placement(engine_path(path), plan.devices, c.fast_reading)
         stats = evaluate(plan.device, self.usage, targets)
         stats["experts_mib"] = {d: round(m) for d, m in zip(plan.devices, device_mib(plan.device, self.size, len(targets)))}
         # the prompt cache only gets what the experts leave, or the system would swap
@@ -355,7 +386,7 @@ class Tuner:
         _, tokens, count = LEVELS[self.goals.level]
         prompts = [p for name in ("agent", "raisonnement", "applications", "conversation", "jeux") for p in session.read_prompts(name)["validation"][:1]][:count]
         with Watch(self.gpus) as watch:
-            b = session.bench(k, prompts, log, tokens, 2, progress=lambda _: None)
+            b = session.bench(k, prompts, log, tokens, 2, progress=lambda _: None, reading=reading_text(min(4096, r.candidate.context // 4)))
         r.speed, r.ms_per_pass, r.peak_mib = b["tokens_per_second"], b["ms_per_pass"], dict(watch.peak)
         r.prompt_speed = b.get("prompt_per_second", 0.0)
         n = len(prompts)
@@ -372,7 +403,7 @@ class Tuner:
         for n in sorted({*CONTEXTS, top, self.goals.min_context} - {0}):
             if self.goals.min_context <= n <= top:
                 try:
-                    self.targets(Candidate(n))
+                    self.largest(Candidate(n))
                     out.append(n)
                 except (PlacementError, MemoryError_) as e:
                     self.progress(tr(f"{n} tokens : ecarte sans mesure, {e}", f"{n} tokens: discarded without a measurement, {e}"))
@@ -398,12 +429,12 @@ class Tuner:
             front.append(n)
             rest.remove(n)
 
-        best = self.measure(Candidate(wanted))
+        best = self.measure(self.largest(Candidate(wanted)))
         results.append(best)
         if not best.ok:
             self.progress(tr("le contexte voulu ne fonctionne pas, recherche sur les autres", "the wanted context does not work, searching the others"))
         cores = max(1, (os.cpu_count() or 2) // 2)
-        steps = {"draft": (1, 3) if self.model.n_auxiliary else (), "threads": sorted({t for t in (2, 4, cores * 3 // 4, cores) if t <= cores}), "ubatch": (16, 64, 128)}
+        steps = {"draft": (1, 3) if self.model.n_auxiliary else (), "threads": sorted({t for t in (2, 4, cores * 3 // 4, cores) if t <= cores}), "ubatch": (32, 128, 1024)}
         for name, values in steps.items():  # each step starts from the best of the previous ones
             start = best.candidate
             for v in values:
@@ -413,14 +444,21 @@ class Tuner:
                     break
                 r = self.measure(replace(start, **{name: v}))
                 results.append(r)
-                if r.ok and r.speed > best.speed * NOISE:
+                if r.ok and r.pace > best.pace * NOISE:
                     best = r
         b = best.candidate
         for n in front:
             if left() <= 0:
                 break
-            results.append(self.measure(replace(b, context=n)))
+            results.append(self.measure(self.largest(replace(b, context=n))))
         return results
+
+
+def reading_text(n_tokens: int) -> str:
+    """A long prompt of about n_tokens, at least 3 characters per token in the texts of the application."""
+    parts = [p for path in sorted(session.ACTIVITIES.glob("*.json")) for p in session.read_prompts(path)["train"]]
+    text = "\n\n".join(parts)
+    return "\n\n".join([text] * (3 * n_tokens // len(text) + 1))[:3 * n_tokens]
 
 
 def neutral_activity(model: Model, n_pass: int = 64) -> Activity:

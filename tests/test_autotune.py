@@ -70,22 +70,22 @@ class Autotune(unittest.TestCase):
 
     def test_memory_plan(self):
         t = self.tuner()
-        _, plan, stats = t.prepare(Candidate(262144))
+        _, plan, stats = t.prepare(Candidate(262144, 32))
         self.assertNotIn("RPC0", plan.devices)  # the system memory is enough
         self.assertLessEqual(stats["experts_mib"]["CUDA0"], 1000 - 100 - 256 - 32)
-        small = t.prepare(Candidate(786432))[2]
+        small = t.prepare(Candidate(786432, 32))[2]
         self.assertLess(small["experts_mib"]["CUDA0"], stats["experts_mib"]["CUDA0"])
         with self.assertRaises(autotune.PlacementError):
-            t.targets(Candidate(1048576))
+            t.targets(Candidate(1048576, 32))
         self.assertNotIn(1048576, t.contexts())
 
     def test_remote_only_without_ram(self):
-        k, plan, stats = self.tuner(free=400, ram=50).prepare(Candidate(262144))
+        k, plan, stats = self.tuner(free=400, ram=50).prepare(Candidate(262144, 32))
         self.assertIn("RPC0", plan.devices)
         self.assertLess(k.args.index("--rpc"), k.args.index("--device"))
         self.assertEqual(sum(stats["experts_mib"].values()), round(self.tuner().total_mib))
         with self.assertRaises(autotune.PlacementError):
-            self.tuner(free=400, ram=50, rpc=False).prepare(Candidate(262144))
+            self.tuner(free=400, ram=50, rpc=False).prepare(Candidate(262144, 32))
 
     def test_search(self):
         for level in autotune.LEVELS:
@@ -103,13 +103,38 @@ class Autotune(unittest.TestCase):
         class Tight(FakeTuner):
             real_limit = 150
         t = self.tuner(cls=Tight)
-        r = t.measure(Candidate(262144))
+        r = t.measure(Candidate(262144, 32))
         self.assertTrue(r.ok or r.status == "memory")
         self.assertGreater(t.shrink["CUDA0"], 0)
 
+    def test_fast_reading(self):
+        """The large batches change the launcher, and a smaller one is used when they do not fit."""
+        t = self.tuner(free=3000)
+        self.assertEqual(t.largest(Candidate(262144)).ubatch, 512)
+        self.assertEqual(self.tuner(free=620).largest(Candidate(262144)).ubatch, 256)
+        self.assertEqual(self.tuner().largest(Candidate(786432)).ubatch, 128)
+        with self.assertRaises(autotune.PlacementError):
+            self.tuner().largest(Candidate(1048576))
+        t = self.tuner(free=700)
+        fast, plan, _ = t.prepare(Candidate(65536, 512))
+        slow, _, _ = self.tuner(free=300).prepare(Candidate(65536, 32))
+        self.assertIn("CPU", plan.devices)
+        self.assertEqual((fast.env.get("LLAMA_QSA_CHUNK"), "--no-op-offload" in fast.args, fast.get("--spec-draft-n-ubatch")), ("32", False, "32"))
+        self.assertEqual((slow.env.get("LLAMA_QSA_CHUNK"), "--no-op-offload" in slow.args), (None, True))
+        # the remote experts only work with the small batches
+        self.assertEqual(self.tuner(free=900, ram=30).largest(Candidate(262144)).ubatch, 32)
+
+    def test_reading_counts(self):
+        """A little less speed for a much faster reading, but the front keeps the speed of the writing."""
+        fast, slow = Result(Candidate(100, 512), "ok", 58, prompt_speed=700), Result(Candidate(100, 32), "ok", 60, prompt_speed=400)
+        self.assertEqual(pareto([slow, fast]), [fast])
+        far = Result(Candidate(200, 512), "ok", 50, prompt_speed=100)
+        self.assertEqual(pareto([slow, far, fast]), [fast, far])
+        self.assertGreater(len(autotune.reading_text(4096)), 12000)
+
     def test_limits(self):
         t = self.tuner(vram_limit_mib={"CUDA0": 450})
-        self.assertLessEqual(t.targets(Candidate(262144))[0].budget_mib, 450 - 388)
+        self.assertLessEqual(t.targets(Candidate(262144, 32))[0].budget_mib, 450 - 388)
         with self.assertRaises(autotune.AutotuneError):
             self.tuner(balance=2)
         with self.assertRaises(autotune.AutotuneError):

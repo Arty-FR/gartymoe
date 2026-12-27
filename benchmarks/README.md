@@ -28,9 +28,26 @@ Measured on 2026-12-26 with the engine of version 0.1.4, same method, Q8_0 file 
 
 The third series of llama.cpp is slower for an unknown reason; the README uses the median of the series. Tuned by hand: `--load-mode none -b 2048 -ub 32 -t 4 --fit-target 512`, the best of four settings tried for the generation.
 
-Reading a prompt of 16,384 tokens, one trial each: GartyMoE 404 t/s, llama.cpp 763 t/s with `-ub 512` and 128 t/s with `-ub 32`. The generation that follows: 46.8, 31.8 and 33.9 t/s. For a long new prompt and a short answer, llama.cpp with `-ub 512` is faster.
+Reading a prompt of 16,384 tokens, one trial each: GartyMoE 404 t/s, llama.cpp 763 t/s with `-ub 512` and 128 t/s with `-ub 32`. The generation that follows: 46.8, 31.8 and 33.9 t/s. These numbers are older than the fast reading of version 0.1.6, below.
 
 Probabilities of the next token on 300 positions of five conversations, against llama.cpp with `-ub 32`: mean KL divergence 0.0013 for GartyMoE, 0.0014 for llama.cpp with `-ub 16` and 0.0012 with `-ub 512`. The same first token in 99.3 % of the positions for all three.
+
+## Reading of long prompts
+
+Measured on 2026-12-27 with the engine of version 0.1.6. Four configurations one after the other, three rounds, a new server each time. Median, with the lowest and the highest. The generation is the 192 tokens that follow the prompt.
+
+| Model, context | Configuration | 2,048 tokens | 16,384 tokens | then ms per pass |
+|---|---|---:|---:|---:|
+| Qwen4, 393,216 | GartyMoE | 492 (358 to 603) | 669 (666 to 735) | 34.4 |
+| Qwen4, 393,216 | llama.cpp, `-ub 512` | 410 (385 to 413) | 620 (605 to 625) | 53.0 |
+| Gemma 4, 262,144 | GartyMoE | 656 (647 to 674) | 770 (752 to 776) | 20.1 |
+| Gemma 4, 262,144 | llama.cpp, `-ub 512` | 560 (557 to 567) | 793 (785 to 806) | 31.4 |
+
+In three alternated rounds with Qwen4 only, the old settings (`-ub 32`) read 16,384 tokens at 403 t/s and the new ones at 737 t/s, 32.7 and 32.4 ms per pass after it. With Gemma 4: 416 and 757 t/s.
+
+The cost, on the five short prompts and three alternated rounds: 30.8 to 31.4 ms per pass at 393,216 tokens; 39.5 to 36.8 t/s at 1,048,576 tokens, where the reading goes from 135 to 321 t/s (one trial each). More experts are in system memory, because a large batch needs more compute memory.
+
+Probabilities of the next token on 96 positions after 24,576 tokens, Qwen4, against llama.cpp with `-ub 512`: mean KL divergence 0.0007 for GartyMoE, 0.0030 for llama.cpp with `-ub 256`. The same first token in all the positions.
 
 ## Limits
 

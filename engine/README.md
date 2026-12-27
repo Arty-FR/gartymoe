@@ -24,9 +24,12 @@ The script downloads llama.cpp and its web page (fixed version, checked with SHA
 | `LLAMA_EXPERT_PARTIAL_SUM=1` | each device sends one sum instead of one output per expert |
 | `GGML_SCHED_ASYNC_COPIES=1` | copies between GPUs are queued without blocking the processor |
 | `LLAMA_QSA_GATHER=<n>`, `LLAMA_KPOOL_CHUNK=<n>` | `qwen4exp`: less compute memory for a large context |
+| `LLAMA_QSA_CHUNK=<n>` | `qwen4exp`: attention computed n tokens at a time, so that a large `-ub` needs little compute memory |
 | `LLAMA_EXPERT_TRACE=<file or folder>` | numbers of the experts used, never the text |
 | `LLAMA_EXPERT_TRACE_EVERY=<n>` | one pass out of n |
 | `LLAMA_EXPERT_STATS=<file>` | time and waits of each pass, CSV |
+
+To read long prompts fast: a large `-ub` with `--op-offload`, the default of llama.cpp. A GPU then computes and sums the experts of the system memory for the batches of 32 tokens or more, and the processor keeps them for the generation.
 
 `LLAMA_EXPERT_TIERS` and the variables that start with `LLAMA_EXPERT_TIER` or `LLAMA_EXPERT_RPC` belong to an older format and will be removed.
 
@@ -49,7 +52,7 @@ One `layer` line per main layer. The line of a layer without experts has no effe
 test-llama-archs --expert-placement
 ```
 
-Only `qwen4exp` was run with a real model. Experts on a remote GPU work with `qwen4exp` only.
+Only `qwen4exp` and `gemma4` were run with a real model. Experts on a remote GPU work with `qwen4exp` only.
 
 An expert computed by the processor does not round like on a GPU, so the generated text can differ. The difference of the logits was the same as with another micro-batch size.
 
