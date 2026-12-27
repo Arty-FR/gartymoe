@@ -277,6 +277,26 @@ class Window(unittest.TestCase):
         app.copy_address()
         self.assertEqual(self.root.clipboard_get(), server.shared)
         app.server = None
+
+        with mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+            tab.ask_key.set(False)
+            tab.set_access()
+        self.assertNotIn(key, tab.lan_text.get())
+        self.assertIn("Sans clé", tab.lan_note.cget("text"))
+        self.assertIs(json.loads(tab.settings_path.read_text(encoding="utf-8"))["ask_key"], False)
+        server, text = launch()
+        self.assertRegex(text, r"--host[\s\\^]+0\.0\.0\.0\s")
+        self.assertNotIn("LLAMA_API_KEY", text)
+        self.assertEqual((server.shared, server.key), (f"http://192.0.2.7:{tab.port()}/v1", ""))
+        app.server, server.state = server, "ready"
+        app.show_banner()
+        self.assertIn("sans clé", app.banner_detail.cget("text"))
+        self.assertFalse(app.key_button.winfo_manager())
+        app.server = None
+        with mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+            tab.ask_key.set(True)
+            tab.set_access()
+            self.assertIn(key, tab.lan_text.get())  # the same key comes back
         tab.lan.set(False)
         tab.set_access()
         self.assertEqual(json.loads(tab.settings_path.read_text(encoding="utf-8"))["key"], key)  # kept for the next time

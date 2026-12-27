@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.6.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
+> **Version expérimentale 0.1.7.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
 
 ## Ce que fait l'application
 
@@ -37,9 +37,9 @@ RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Wi
 |---:|---:|---:|---:|
 | 262 144 | 37,6 t/s | **51,8 t/s** | **1,38 fois plus rapide** |
 
-**Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.6 ; médiane de trois séries alternées) :
+**Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.7 ; médiane de trois séries alternées) :
 
-| | GartyMoE 0.1.5 | GartyMoE 0.1.6 | llama.cpp réglé pour lire vite |
+| | GartyMoE 0.1.5 | GartyMoE 0.1.7 | llama.cpp réglé pour lire vite |
 |---|---:|---:|---:|
 | Qwen4, contexte 393 216 | 403 t/s | **669 t/s** | 620 t/s |
 | Gemma 4, contexte 262 144 | 416 t/s | **770 t/s** | 793 t/s |
@@ -77,7 +77,7 @@ GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le m
 - Un placement fait pour un usage peut être plus lent pour un autre.
 - Un expert calculé par le processeur n'arrondit pas comme une carte graphique : le texte généré peut différer. L'écart était le même qu'avec une autre taille de micro-lot.
 - Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
-- Un agent sur une autre machine : choisissez « Réseau local » avant de lancer le serveur, puis donnez à l'agent l'adresse et la clé affichées dans la fenêtre. Ce n'est pas chiffré : réseau local de confiance uniquement.
+- Un agent sur une autre machine : choisissez « Réseau local » avant de lancer le serveur, puis donnez à l'agent l'adresse et la clé affichées dans la fenêtre. La clé peut être désactivée : tous les appareils du réseau peuvent alors utiliser le modèle. Ce n'est pas chiffré : réseau local de confiance uniquement.
 - Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
 - Linux : seuls les tests automatiques de l'application tournent sous Ubuntu, sans carte graphique ni vrai modèle ; l'onglet Actions montre leur résultat. Le moteur et la vitesse n'y ont jamais été essayés, et il n'existe pas de paquet Linux.
 - Rien n'a été essayé avec une carte d'une autre marque que NVIDIA.

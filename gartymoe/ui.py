@@ -47,7 +47,7 @@ class Task:
 class Server:
     """Server started by the application, followed through its port."""
     def __init__(self, port: int, own_window: bool, shared: str = "", key: str = ""):
-        """shared: address for the other machines of the local network, with its key."""
+        """shared: address for the other machines of the local network, with its key, empty if the server asks for none."""
         self.port, self.own_window, self.state = port, own_window, "loading"  # loading, ready, stopped or failed
         self.shared, self.key = shared, key
 
@@ -337,7 +337,8 @@ class App:
             return self.notice
         window = tr("Gardez la fenêtre noire ouverte : la fermer arrête le serveur.", "Keep the black window open: closing it stops the server.") if s.own_window else ""
         if s.shared:
-            window = tr(f"Sur un autre appareil : adresse {s.shared} avec la clé d'accès. ", f"On another device: address {s.shared} with the access key. ") + window
+            window = (tr(f"Sur un autre appareil : adresse {s.shared} avec la clé d'accès. ", f"On another device: address {s.shared} with the access key. ") if s.key else
+                      tr(f"Sur un autre appareil : adresse {s.shared}, sans clé. ", f"On another device: address {s.shared}, no key. ")) + window
         return {"loading": ("work", tr("Le serveur démarre...", "The server is starting..."), tr("Chargement du modèle, environ une minute. ", "Loading the model, about one minute. ") + window),
                 "ready": ("good", tr(f"Le serveur est prêt : {s.url}", f"The server is ready: {s.url}"), window),
                 "stopped": ("off", tr("Le serveur est arrêté", "The server has stopped"), ""),

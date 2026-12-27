@@ -228,10 +228,11 @@ class StartTab:
             ttk.Radiobutton(network, text=text, variable=self.lan, value=value, command=self.set_access).pack(side="left", padx=(10, 0))
         self.lan_frame = ttk.Frame(network)
         self.lan_text = tk.StringVar()
-        ttk.Entry(self.lan_frame, textvariable=self.lan_text, state="readonly", width=62).pack(side="left", padx=(14, 0))
-        self.lan_note = ttk.Label(right, foreground=MUTED, justify="left", wraplength=780, text=tr(
-            "Donnez l'adresse et la clé au programme de l'autre appareil. Si Windows pose la question au lancement, autorisez les réseaux privés.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
-            "Give the address and the key to the program of the other device. If Windows asks at the start, allow private networks.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
+        self.ask_key = tk.BooleanVar(value=self.settings.get("ask_key", True))
+        ttk.Checkbutton(self.lan_frame, text=tr("Demander une clé", "Ask for a key"), variable=self.ask_key, command=self.set_access).pack(side="left", padx=(14, 0))
+        self.lan_entry = ttk.Entry(self.lan_frame, textvariable=self.lan_text, state="readonly")
+        self.lan_entry.pack(side="left", padx=(14, 0))
+        self.lan_note = ttk.Label(right, foreground=MUTED, justify="left", wraplength=780)
         self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
         ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
         self.forget_button = ttk.Button(bar, text=tr("Effacer mes sessions", "Erase my sessions"), command=self.forget, state="disabled")
@@ -304,7 +305,7 @@ class StartTab:
         self.refresh(None)
 
     def save_settings(self):
-        self.settings.update(rpc=self.rpc.get().strip(), learn=self.learn.get(), lan=self.lan.get())
+        self.settings.update(rpc=self.rpc.get().strip(), learn=self.learn.get(), lan=self.lan.get(), ask_key=self.ask_key.get())
         if self.lan.get() and not self.settings.get("key"):
             self.settings["key"] = secrets.token_hex(16)  # the same one afterwards, the other programs keep it
         self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
@@ -315,9 +316,9 @@ class StartTab:
         return int(self.app.config.get("--port") or 8080) if self.app.config else 0
 
     def shared(self) -> tuple[str, str]:
-        """(address, key) for the other machines, empty when the server stays on this PC."""
+        """(address, key) for the other machines, empty when the server stays on this PC. No key if the user does not want one."""
         address = lan_address() if self.lan.get() else ""
-        return (f"http://{address}:{self.port()}/v1", self.settings["key"]) if address else ("", "")
+        return (f"http://{address}:{self.port()}/v1", self.settings["key"] if self.ask_key.get() else "") if address else ("", "")
 
     def set_access(self):
         self.save_settings()
@@ -331,11 +332,16 @@ class StartTab:
         if not lan_address():
             text = tr("Aucun réseau local trouvé", "No local network found")
         elif not self.port():
-            text = tr("L'adresse et la clé s'affichent après le choix du modèle", "The address and the key are shown once the model is chosen")
+            text = tr("L'adresse s'affiche après le choix du modèle", "The address is shown once the model is chosen")
         else:
             address, key = self.shared()
-            text = tr(f"{address}   clé : {key}", f"{address}   key: {key}")
+            text = tr(f"{address}   clé : {key}", f"{address}   key: {key}") if key else address
         self.lan_text.set(text)
+        self.lan_entry.configure(width=max(34, len(text) + 1))
+        self.lan_note.configure(text=(tr("Donnez l'adresse et la clé au programme de l'autre appareil.", "Give the address and the key to the program of the other device.") if self.ask_key.get() else
+                                      tr("Sans clé : tous les appareils de votre réseau peuvent utiliser le modèle. Donnez seulement l'adresse à l'autre programme.", "No key: every device of your network can use the model. Only give the address to the other program."))
+                                + tr(" Si Windows pose la question au lancement, autorisez les réseaux privés.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
+                                     " If Windows asks at the start, allow private networks.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
         self.lan_frame.pack(side="left")
         self.lan_note.pack(anchor="w", pady=(0, 8), after=self.network_row)
 
@@ -352,7 +358,7 @@ class StartTab:
         config, env = self.app.config, {}
         if not config.get("--alias") and not config.get("-a"):
             env["LLAMA_ARG_ALIAS"] = short_name(self.app.model.path)
-        if self.lan.get():
+        if self.lan.get() and self.ask_key.get():
             env["LLAMA_API_KEY"] = self.settings["key"]
         return "0.0.0.0" if self.lan.get() else "127.0.0.1", env
 
