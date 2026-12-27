@@ -3079,7 +3079,7 @@ index 3b87603..ea28a83 100644
                      hparams.expert_weights_scale,
                      LLAMA_EXPERT_GATING_FUNC_TYPE_SIGMOID,
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index 215b78a..6256656 100644
+index 215b78a..66a8e47 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
 @@ -737,6 +737,18 @@ public:
@@ -3396,7 +3396,7 @@ index 215b78a..6256656 100644
          float                     kq_scale,
          int                       il) {
      // rotate q/k/v before they reach a quantized cache, as the dense path does. the indexer
-@@ -998,18 +1122,56 @@ ggml_tensor * llama_model_qwen4exp::graph::build_attn_qsa(
+@@ -998,18 +1122,58 @@ ggml_tensor * llama_model_qwen4exp::graph::build_attn_qsa(
          ggml_build_forward_expand(gf, mctx_cur->cpy_v(ctx0, v_cur, v_idxs, il));
      }
  
@@ -3437,10 +3437,12 @@ index 215b78a..6256656 100644
 -    cb(cur, "kqv_out", il);
 +    ggml_tensor * out = build_attn_mha(q, k, v, sel, nullptr, nullptr, nullptr, nullptr, nullptr, n_sel, kq_scale, il);
 +    cb(out, "kqv_out", il);
-+    outs.push_back(out);
 +    if (chunk.n != n_tokens) {
++        // keep a copy of the result only: the tensor of the flash attention also holds an F16 copy of the whole K and V on CUDA
++        out = ggml_cont(ctx0, out);
 +        ggml_build_forward_expand(gf, out); // one chunk after the other, they use the same memory
 +    }
++    outs.push_back(out);
 +    }
 +
 +    // join them two by two, each row is copied log2(n) times
@@ -3455,7 +3457,7 @@ index 215b78a..6256656 100644
  
      // the rotation is its own inverse, so undo it on the value side of the output
      if (inp->self_v_rot[il]) {
-@@ -1032,7 +1194,11 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+@@ -1032,7 +1196,11 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
      // indexer reads the same block input as q/k/v; no cache or no ratio means dense
      const bool qsa = inp_kpool != nullptr && hparams.dsv4_compress_ratios[il] > 0;
  
@@ -3468,7 +3470,7 @@ index 215b78a..6256656 100644
  
      // Qwen3Next uses a single Q projection that outputs query + gate
      ggml_tensor * Qcur_full = build_lora_mm(model.layers[il].wq, cur); // [ (n_embd_head * 2) * n_head, n_tokens ]
-@@ -1075,8 +1241,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+@@ -1075,8 +1243,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
  
      const float kq_scale = hparams.f_attention_scale == 0.0f ? 1.0f / sqrtf(float(n_embd_head)) : hparams.f_attention_scale;
  
