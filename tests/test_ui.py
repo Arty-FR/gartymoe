@@ -52,6 +52,9 @@ class Window(unittest.TestCase):
             p = mock.patch(f"tkinter.messagebox.{name}", side_effect=lambda *a, **k: self.errors.append(a))
             p.start()
             self.addCleanup(p.stop)
+        self.allow = mock.patch("gartymoe.firewall.allow", return_value=True).start()  # never the firewall of this machine
+        mock.patch("gartymoe.firewall.public_network", return_value=False).start()
+        self.addCleanup(mock.patch.stopall)
         write_gguf(self.dir / "m.gguf", "qwen4exp", moe_tensors([0, 1, 2], 16), {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2})
         (self.dir / "llama-server.exe").write_bytes(b"")
         Config(str(self.dir / "llama-server.exe"), ["-m", str(self.dir / "m.gguf"), "--device", "CUDA0"]).save(self.dir / "c.json")
@@ -252,11 +255,13 @@ class Window(unittest.TestCase):
                 tab.launch()
             server, app.server = app.server, None
             return server, Path(opened.call_args[0][0]).read_text(encoding="utf-8")
+        self.allow.reset_mock()
         server, text = launch()
         self.assertRegex(text, r"--host[\s\\^]+127\.0\.0\.1\s")
         self.assertRegex(text, r"LLAMA_ARG_ALIAS=.?big\b")
         self.assertNotIn("LLAMA_API_KEY", text)
         self.assertEqual((server.shared, server.key), ("", ""))
+        self.allow.assert_not_called()
         self.assertFalse(tab.lan_frame.winfo_manager())
 
         with mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
@@ -316,6 +321,11 @@ class Window(unittest.TestCase):
             server, text = launch()
             self.assertRegex(text, rf"--port[\s\\^]+{port}\s")
             self.assertEqual((server.port, server.shared), (port, f"http://192.0.2.7:{port}/v1"))
+            self.assertEqual(self.allow.call_args[0], (port, app.config.server))
+            self.allow.return_value = False
+            launch()  # the user said no: the server starts for this PC, with an explanation
+            self.assertIn("autorisation", box.showwarning.call_args[0][1])
+            self.allow.return_value = True
             tab.port_text.set(str(before))
             tab.set_port()
 

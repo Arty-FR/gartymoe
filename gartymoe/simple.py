@@ -6,11 +6,12 @@ import math
 import re
 import secrets
 import socket
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import autotune, hardware, history, learn, session
+from . import autotune, firewall, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
 from .config import Config
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
@@ -357,6 +358,22 @@ class StartTab:
         self.save_settings()
         self.show_access()
 
+    def open_access(self):
+        """Lets the other devices in, before the server starts: Windows blocks them otherwise."""
+        if not self.lan.get():
+            return
+        if not firewall.allow(self.port(), self.app.config.server):
+            messagebox.showwarning(tr("Réseau local", "Local network"), tr("Windows n'a pas donné l'autorisation : le serveur marchera sur ce PC, mais pas depuis les autres appareils. Pour recommencer, relancez le serveur et répondez Oui.",
+                                                                          "Windows did not give the authorization: the server will work on this PC, but not from the other devices. To try again, start the server again and answer Yes."))
+            return
+
+        def check(address=lan_address()):
+            if firewall.public_network(address):
+                self.app.events.put(("call", lambda: messagebox.showwarning(tr("Réseau local", "Local network"), tr(
+                    "Windows considère votre réseau comme public et bloque les autres appareils. Si c'est votre réseau à la maison : Paramètres, Réseau et Internet, Propriétés, puis « Réseau privé ».",
+                    "Windows treats your network as public and blocks the other devices. If this is your home network: Settings, Network & internet, Properties, then \"Private network\"."))))
+        threading.Thread(target=check, daemon=True).start()
+
     def show_access(self):
         if not self.lan.get():
             self.lan_frame.pack_forget()
@@ -376,8 +393,8 @@ class StartTab:
         self.lan_entry.configure(width=max(34, len(text) + 1))
         self.lan_note.configure(text=(tr("Donnez l'adresse et la clé au programme de l'autre appareil.", "Give the address and the key to the program of the other device.") if self.ask_key.get() else
                                       tr("Sans clé : tous les appareils de votre réseau peuvent utiliser le modèle. Donnez seulement l'adresse à l'autre programme.", "No key: every device of your network can use the model. Only give the address to the other program."))
-                                + tr(" Si Windows pose la question au lancement, autorisez les réseaux privés.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
-                                     " If Windows asks at the start, allow private networks.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
+                                + tr(" Au premier lancement, Windows demande une autorisation : répondez Oui.\nLes échanges ne sont pas chiffrés : seulement sur un réseau de confiance, jamais depuis internet.",
+                                     " At the first start, Windows asks for an authorization: answer Yes.\nThe exchanges are not encrypted: only on a network that you trust, never from the internet."))
         self.key_check.pack(side="left", padx=(18, 0))
         self.lan_frame.pack(anchor="w", pady=(0, 6), after=self.network_row)
         self.lan_note.pack(anchor="w", pady=(0, 8), after=self.lan_frame)
@@ -593,6 +610,7 @@ class StartTab:
             return
         path = filedialog.asksaveasfilename(defaultextension=LAUNCHER, filetypes=[(tr("Lanceur", "Launcher"), "*" + LAUNCHER)])
         if path and self.chosen:
+            self.open_access()
             self.write(path)
             self.app.log(tr(f"lanceur créé : {path}", f"launcher created: {path}"))
 
@@ -606,6 +624,7 @@ class StartTab:
         if not self.app.server_closed() or not self.port_ready():
             return
         port = self.port()
+        self.open_access()
         autotune.open_launcher(self.write(self.app.folder / f"serveur{LAUNCHER}"))
         self.app.watch_server(port, True, *self.shared())
         self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))

@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.8.** Windows only for now. Speed was measured on one machine with two models.
+> **Experimental, version 0.1.9.** Windows only for now. Speed was measured on one machine with two models.
 
 ## What it does
 
@@ -37,9 +37,9 @@ RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Wi
 |---:|---:|---:|---:|
 | 262,144 | 37.6 t/s | **51.8 t/s** | **1.38x faster** |
 
-**Reading a prompt of 16,384 tokens** (since 0.1.8; median of three alternated series):
+**Reading a prompt of 16,384 tokens** (since 0.1.9; median of three alternated series):
 
-| | GartyMoE 0.1.5 | GartyMoE 0.1.8 | llama.cpp, set to read fast |
+| | GartyMoE 0.1.5 | GartyMoE 0.1.9 | llama.cpp, set to read fast |
 |---|---:|---:|---:|
 | Qwen4, context 393,216 | 403 t/s | **669 t/s** | 620 t/s |
 | Gemma 4, context 262,144 | 416 t/s | **770 t/s** | 793 t/s |
@@ -77,7 +77,7 @@ GartyMoE helps when the experts do not all fit on one GPU. If the whole model fi
 - A placement made for one use can be slower for another one.
 - An expert computed by the processor rounds differently from a GPU: the generated text can differ. The difference was the same as with another micro-batch size.
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
-- An agent on another machine: choose "Local network" before starting the server, then give the agent the address and the key shown in the window. The key can be turned off: every device of the network can then use the model. Not encrypted: trusted local network only.
+- An agent on another machine: choose "Local network" before starting the server, then give the agent the address and the key shown in the window. The key can be turned off: every device of the network can then use the model. The first time, Windows asks to authorize a rule of its firewall named `GartyMoE`: only this port, only the local network, only on a network marked as private. Delete this rule if you remove GartyMoE. Not encrypted: trusted local network only.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
 - Linux: only the automatic tests of the application run on Ubuntu, without a GPU or a real model; the Actions tab shows their result. The engine and the speed were never tested there, and there is no Linux package.
 - Nothing was run with a GPU that is not from NVIDIA.

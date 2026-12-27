@@ -762,6 +762,7 @@ class App:
             config = self.planned_config() if self.plan else self.settings()
             if not config:
                 return
+            self.start.open_access()
             host, env = self.start.access()
             config.close_access()
             config.set("--host", host)

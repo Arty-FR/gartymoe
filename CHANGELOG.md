@@ -2,9 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.8] - unreleased
+## [0.1.9] - unreleased
 
 ### Added
+- "Local network" works without any other setting: GartyMoE adds the rule of the Windows firewall, only for the chosen port and the devices of the local network. Windows asks for an authorization the first time, and again if the port changes.
 - The port of the server can be chosen, and stays the same afterwards.
 - "Ask for a key" can be turned off for the local network: every device of the network can then use the model. The key stays on by default.
 - Long prompts are read much faster: 1.7 times with Qwen4 and 1.9 times with Gemma 4 for 16,384 tokens, 2.4 times with a context of one million tokens. The application uses the largest batch that fits (512, 256, 128 or 32 tokens). The generation on short questions is a little slower, 2 to 7 %.
