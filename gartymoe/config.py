@@ -212,7 +212,10 @@ def read_bat(path: str | Path) -> Config:
     return Config(server, command[1:], {k: v for k, v in env.items() if k.upper().startswith(ENV_PREFIXES)}, cwd)
 
 
-def start(config: Config, log) -> subprocess.Popen:
+def start(config: Config, log=None) -> subprocess.Popen:
+    """log: file for the output. Without it, on Windows, the server gets its own window, as with a launcher."""
+    if log is None and os.name == "nt":
+        return subprocess.Popen([config.server, *config.args], cwd=config.cwd or None, env=config.environment(), creationflags=subprocess.CREATE_NEW_CONSOLE)
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     return subprocess.Popen([config.server, *config.args], cwd=config.cwd or None, env=config.environment(), stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT, creationflags=flags)

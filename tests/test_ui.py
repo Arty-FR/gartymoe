@@ -13,6 +13,7 @@ from unittest import mock
 import numpy as np
 
 from gartymoe import autotune, hardware, i18n, session
+from gartymoe.system import WINDOWS
 from gartymoe.activity import DECODE, Activity
 from gartymoe.config import Config
 from gartymoe.gguf import read_model
@@ -221,7 +222,7 @@ class Window(unittest.TestCase):
         def run(process):
             with mock.patch("gartymoe.ui.start", return_value=process) as started, mock.patch.object(app, "watch_server") as watched, mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
                 app.toggle_live()
-            return (started.call_args[0][0] if started.called else None), watched
+            return (started.call_args[0][0] if started.called else None), watched, started
         for saved in (True, False):  # with the settings kept since 0.1.2, then from the BAT alone
             if not saved:
                 if autotune.LAUNCHER == ".sh":
@@ -231,7 +232,7 @@ class Window(unittest.TestCase):
             tab.save_settings()
             process = mock.Mock()
             process.poll.return_value = None
-            config, watched = run(process)
+            config, watched, started = run(process)
             self.assertEqual(config.get("--ctx-size"), str(tab.chosen.candidate.context))
             self.assertEqual(config.get("--ubatch-size"), str(tab.chosen.candidate.ubatch))
             self.assertIn("LLAMA_EXPERT_TRACE", config.env)
@@ -242,6 +243,16 @@ class Window(unittest.TestCase):
             app.read_live()
             self.assertIn("mémoire des cartes", self.errors.pop()[1])
             self.assertIsNone(app.live)
+            if WINDOWS:  # the server has its own window, closing it is not an error
+                self.assertIsNone(started.call_args[0][1])
+                self.assertTrue(config.get("--log-file"))
+                self.assertTrue(watched.call_args[0][1])
+                process.poll.return_value = None
+                run(process)
+                process.poll.return_value = process.returncode = 0xC000013A
+                app.read_live()
+                self.assertIsNone(app.live)
+                self.assertEqual(self.errors, [])
         tab.lan.set(False)
         chosen, tab.chosen = tab.chosen, None
         self.assertIsNone(run(mock.Mock())[0])  # a model that was only picked: explained, not started

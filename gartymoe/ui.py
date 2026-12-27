@@ -31,6 +31,7 @@ from .views import PALETTE, grid, rank_order, to_ppm
 
 
 COLORS = {"work": ("#dcebff", "#0b3d78"), "good": ("#d9f2df", "#14532d"), "bad": ("#fde0e0", "#7f1d1d"), "off": ("#e8e8e8", "#333333")}  # background, text
+WINDOW_CLOSED = (0, 0xC000013A)  # exit codes of a server stopped with Ctrl+C or by closing its window
 
 
 class Cancelled(Exception):
@@ -771,11 +772,16 @@ class App:
             trace = self.folder / "direct.bin"
             trace.unlink(missing_ok=True)
             config.env.update({"LLAMA_EXPERT_TRACE": engine_path(trace), "LLAMA_EXPERT_TRACE_MAX_MIB": "2048"})
-            log = open(self.folder / "serveur.log", "wb")
+            output, log = self.folder / "serveur.log", None
+            if WINDOWS:  # in its own window, as with the other button: the engine writes the file itself
+                output.unlink(missing_ok=True)
+                config.set("--log-file", engine_path(output))
+            else:
+                log = open(output, "wb")
             self.live = [start(config, log), log, trace, 0]
             self.counts[:] = 0
             self.live_button["text"] = tr("Arrêter le serveur", "Stop the server")
-            self.watch_server(int(config.get("--port", "8080")), False, *self.start.shared())
+            self.watch_server(int(config.get("--port", "8080")), WINDOWS, *self.start.shared())
             self.status.set(tr(f"Serveur en cours de chargement, http://127.0.0.1:{config.get('--port', '8080')}", f"The server is loading, http://127.0.0.1:{config.get('--port', '8080')}"))
 
     def stop_live(self):
@@ -783,7 +789,8 @@ class App:
         self.live = self.server = None
         process.kill()
         process.wait()
-        log.close()
+        if log:
+            log.close()
         trace.unlink(missing_ok=True)
         self.live_button["text"] = tr("Démarrer le serveur et observer", "Start the server and observe")
         self.status.set(tr("Serveur arrêté", "Server stopped"))
@@ -799,7 +806,10 @@ class App:
         if process.poll() is not None:
             code = process.returncode
             self.stop_live()
-            if b"out of memory" in (self.folder / "serveur.log").read_bytes():
+            if code in WINDOW_CLOSED:
+                return
+            output = self.folder / "serveur.log"
+            if output.exists() and b"out of memory" in output.read_bytes():
                 messagebox.showerror(tr("Serveur", "Server"), tr("La mémoire des cartes graphiques ne suffit pas. Fermez les programmes qui les utilisent, ou choisissez un contexte plus petit sur le graphique.", "The graphics cards do not have enough memory. Close the programs that use them, or choose a smaller context on the chart."))
                 return
             messagebox.showerror(tr("Serveur", "Server"), tr(f"Le serveur s'est arrêté (code {code}). Voir {self.folder / 'serveur.log'}", f"The server stopped (code {code}). See {self.folder / 'serveur.log'}"))

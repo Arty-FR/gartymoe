@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.10.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
+> **Version expérimentale 0.1.11.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
 
 ## Ce que fait l'application
 
@@ -37,9 +37,9 @@ RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Wi
 |---:|---:|---:|---:|
 | 262 144 | 37,6 t/s | **51,8 t/s** | **1,38 fois plus rapide** |
 
-**Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.10 ; médiane de trois séries alternées) :
+**Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.11 ; médiane de trois séries alternées) :
 
-| | GartyMoE 0.1.5 | GartyMoE 0.1.10 | llama.cpp réglé pour lire vite |
+| | GartyMoE 0.1.5 | GartyMoE 0.1.11 | llama.cpp réglé pour lire vite |
 |---|---:|---:|---:|
 | Qwen4, contexte 393 216 | 403 t/s | **669 t/s** | 620 t/s |
 | Gemma 4, contexte 262 144 | 416 t/s | **770 t/s** | 793 t/s |
