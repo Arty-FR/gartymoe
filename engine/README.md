@@ -2,7 +2,7 @@
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) at the revision in `UPSTREAM`, with the patch of `patches/`. The Windows package contains it already compiled.
 
-The patch only adds options, all off by default: without these variables, the engine behaves like llama.cpp. On the development machine, the tokens were identical.
+The patch only adds options, all off by default, and one small fix: the MTP module starts a new prompt from zero instead of the end of the previous request. Without these variables, the engine otherwise behaves like llama.cpp. On the development machine, the tokens were identical.
 
 ## Build
 

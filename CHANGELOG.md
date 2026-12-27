@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 - Qwen4: with a context filled with about 12,000 tokens or more, the same question at temperature 0 could give different answers. The selected parts of the context are now always read in the same order.
+- MTP: the first token of a new prompt no longer uses the end of the previous request, which could change the rounding of the next answer. This comes from llama.cpp.
 
 ## [0.1.5] - 2026-12-26
 

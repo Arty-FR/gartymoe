@@ -114,6 +114,25 @@ index 9ea6b51..5c04b25 100644
      cparams.offload_kqv       = !params.no_kv_offload;
      cparams.no_perf           = params.no_perf;
      cparams.op_offload        = !params.no_op_offload;
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index db54aef..15be1c8 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -2136,6 +2136,14 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+             // i.e. we cannot have seq_id like this: [0, 0, 0, 1, 1, 0, 1, 1]
+             //                                                       ^--- this is a problem
+             // TODO:this is generally true, but would be nice to assert it
++
++            // a new sequence has no previous token: do not start it from the end of the previous request
++            for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
++                if (i_batch_beg[seq_id] >= 0 && batch_in.tokens[i_batch_beg[seq_id]].pos[0] == 0) {
++                    std::fill(pending_h[seq_id].begin(), pending_h[seq_id].end(), 0.0f);
++                }
++            }
++
+             if (dev_rows) {
+                 GGML_ASSERT(n_tokens <= n_batch_tgt && "the target batch exceeds the h_nextn device buffer");
+                 for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
 diff --git a/docs/moe-cache.md b/docs/moe-cache.md
 index fe32f52..979a999 100644
 --- a/docs/moe-cache.md
