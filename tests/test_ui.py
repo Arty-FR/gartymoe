@@ -158,6 +158,15 @@ class Window(unittest.TestCase):
             self.assertEqual(self.allow.call_args[0][0], port)
             self.assertEqual(self.allow.call_args[0][2][0], free)
             self.assertRegex(tab.code.get(), r"^\d{3} \d{3}$")
+            tab.vpn.set(True)
+            tab.switch_vpn()
+            self.assertEqual((self.allow.call_args[1], remote.Settings(tab.settings.path).vpn), ({"vpn": True}, True))
+            self.allow.return_value = False
+            tab.vpn.set(False)
+            tab.switch_vpn()  # refused: nothing changes
+            self.assertEqual((tab.vpn.get(), tab.settings.vpn, len(self.errors)), (True, True, 1))
+            self.errors.clear()
+            self.allow.return_value = True
             tab.address.set("127.0.0.1")
             tab.connect()
             self.wait(lambda: tab.client)

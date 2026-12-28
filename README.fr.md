@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.13.** Windows, et un premier paquet pour Linux. La vitesse a été mesurée sur une seule machine, avec deux modèles MoE et un modèle dense.
+> **Version expérimentale 0.1.15.** Windows, et un premier paquet pour Linux. La vitesse a été mesurée sur une seule machine, avec deux modèles MoE et un modèle dense.
 
 ## Ce que fait l'application
 
@@ -100,7 +100,7 @@ Un modèle dense se sert de toutes ses parties pour chaque token : il n'y a aucu
 
 ## Un autre PC comme télécommande
 
-Sur le PC qui a les cartes graphiques, ouvrez l'onglet « À distance » et cochez « Autoriser le contrôle de ce PC » : un code s'affiche. Sur l'autre PC, Windows ou Linux, avec ou sans carte graphique, cliquez sur « Chercher sur mon réseau » dans le même onglet et tapez le code. Une seule fois suffit. Vous pouvez ensuite surveiller le PC, voir les experts s'allumer, lancer un modèle déjà réglé là-bas et l'arrêter. GartyMoE doit rester ouvert sur le premier PC.
+Sur le PC qui a les cartes graphiques, ouvrez l'onglet « À distance » et cochez « Autoriser le contrôle de ce PC » : un code s'affiche. Sur l'autre PC, Windows ou Linux, avec ou sans carte graphique, cliquez sur « Chercher sur mon réseau » dans le même onglet et tapez le code. Une seule fois suffit. Vous pouvez ensuite surveiller le PC, voir les experts s'allumer, lancer un modèle déjà réglé là-bas et l'arrêter. GartyMoE doit rester ouvert sur le premier PC : cochez « Ouvrir avec Windows » pour l'ouvrir dans la barre des tâches dès que votre session Windows s'ouvre. Par un VPN vers chez vous, cochez-y aussi « Autoriser aussi mon VPN », et écrivez l'adresse du premier PC au lieu de chercher.
 
 Un PC associé ne peut rien faire d'autre : il choisit dans la liste et n'envoie jamais de chemin ni de commande. Ses ordres sont signés, mais les échanges ne sont pas chiffrés : réseau local de confiance uniquement.
 
@@ -111,7 +111,7 @@ Un PC associé ne peut rien faire d'autre : il choisit dans la liste et n'envoie
 - Un très grand contexte demande beaucoup de mémoire vive : environ 17 Gio pour un million de tokens avec le modèle ci-dessus.
 - Un agent sur une autre machine : choisissez « Réseau local » avant de lancer le serveur, puis donnez à l'agent l'adresse et la clé affichées dans la fenêtre. La clé peut être désactivée : tous les appareils du réseau peuvent alors utiliser le modèle. La première fois, Windows demande d'autoriser une règle de son pare-feu nommée `GartyMoE` : seulement ce port, seulement le réseau local, seulement sur un réseau déclaré privé. Supprimez cette règle si vous retirez GartyMoE. Ce n'est pas chiffré : réseau local de confiance uniquement.
 - Une carte distante (RPC) ne fonctionne qu'avec `qwen4exp`, et son protocole n'est pas chiffré : réseau local de confiance uniquement.
-- Linux : le paquet a été fabriqué et essayé dans WSL, pas encore sur un vrai PC Linux. La vitesse n'y a jamais été mesurée.
+- Linux : l'application a été ouverte dans WSL et sur un vrai PC sous Arch Linux, sans carte graphique, comme télécommande d'un PC Windows. Le moteur n'y a jamais tourné avec une carte graphique.
 - Rien n'a été essayé avec une carte d'une autre marque que NVIDIA.
 
 ## Vie privée

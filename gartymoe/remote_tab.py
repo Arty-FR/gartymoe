@@ -13,14 +13,14 @@ import webbrowser
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from . import autotune, firewall, hardware, remote
+from . import autotune, firewall, hardware, remote, startup
 from .config import Config
 from .gguf import read_model
 from .i18n import number, thousands, tr
 from .lights import Lights, Picture
 from .placement import Plan, PlacementError
 from .remote import RemoteError
-from .system import default_server, engine_path
+from .system import WINDOWS, default_server, engine_path, lan_address
 from .views import grid, to_ppm
 
 FILE = "distance.json"
@@ -29,8 +29,8 @@ PERIOD = 2.0
 
 def explain(e: RemoteError) -> str:
     return {
-        "unreachable": tr("L'autre PC ne répond pas. Vérifiez qu'il est allumé, que GartyMoE y est ouvert et que « Autoriser le contrôle de ce PC » y est coché.",
-                          "The other PC does not answer. Check that it is on, that GartyMoE is open there and that \"Allow the control of this PC\" is checked there."),
+        "unreachable": tr("L'autre PC ne répond pas. Vérifiez qu'il est allumé, que GartyMoE y est ouvert et que « Autoriser le contrôle de ce PC » y est coché. Si vous passez par un VPN, cochez-y aussi « Autoriser aussi mon VPN ».",
+                          "The other PC does not answer. Check that it is on, that GartyMoE is open there and that \"Allow the control of this PC\" is checked there. If you go through a VPN, also check \"Also allow my VPN\" there."),
         "code": tr("Ce code n'est pas le bon. Regardez celui affiché sur l'autre PC et recommencez.", "This code is wrong. Look at the one shown on the other PC and try again."),
         "closed": tr("L'autre PC n'affiche plus de code. Cliquez dessus sur « Afficher un code », puis recommencez.", "The other PC no longer shows a code. Click \"Show a code\" there, then try again."),
         "forgotten": tr("L'autre PC ne reconnaît plus celui-ci. Associez-les de nouveau avec un code.", "The other PC no longer knows this one. Pair them again with a code."),
@@ -174,7 +174,7 @@ class Here:
             server.lights = Lights(plan.device.shape if plan else (model["n_layer"] - model["n_auxiliary"], model["n_expert"]), plan.devices if plan else None, plan.device if plan else None)
             server.lights.follow(trace, model, lambda: server.alive and self.app.server is server)
         self.app.log(tr(f"lancé à distance : {item['model']}, {item['context']} tokens", f"started remotely: {item['model']}, {item['context']} tokens"))
-        return {"closed": firewall.state(port, config.server) != (True, False)}
+        return {"closed": firewall.state(port, config.server, self.app.remote.settings.vpn) != (True, False)}
 
 
 class RemoteTab:
@@ -187,7 +187,7 @@ class RemoteTab:
         self.state: dict = {}
         self.items: list[dict] = []
         self.picture, self.photo = Picture(), None
-        self.closed, self.watcher, self.timer = threading.Event(), None, None
+        self.closed, self.watcher, self.timer, self.retry = threading.Event(), None, None, None
         self.build_other(frame)
         self.build_here(frame)
         self.show_peers()
@@ -271,8 +271,8 @@ class RemoteTab:
             self.search_button.configure(state="normal", text=tr("Chercher sur mon réseau", "Search my network"))
             self.entry["values"] = [f"{address}  {name}" for address, name in found]
             if not found:
-                messagebox.showinfo(tr("Autre PC", "Other PC"), tr("Aucun autre GartyMoE trouvé. Sur l'autre PC : ouvrez GartyMoE, onglet « À distance », et cochez « Autoriser le contrôle de ce PC ». Les deux PC doivent être sur la même box.",
-                                                                  "No other GartyMoE was found. On the other PC: open GartyMoE, \"Remote\" tab, and check \"Allow the control of this PC\". Both PCs must be on the same router."))
+                messagebox.showinfo(tr("Autre PC", "Other PC"), tr("Aucun autre GartyMoE trouvé. Sur l'autre PC : ouvrez GartyMoE, onglet « À distance », et cochez « Autoriser le contrôle de ce PC ». Les deux PC doivent être sur la même box. Par un VPN, écrivez plutôt l'adresse affichée sur l'autre PC.",
+                                                                  "No other GartyMoE was found. On the other PC: open GartyMoE, \"Remote\" tab, and check \"Allow the control of this PC\". Both PCs must be on the same router. Through a VPN, write the address shown on the other PC instead."))
                 return
             self.address.set(self.entry["values"][0])
             if len(found) == 1:
@@ -481,13 +481,26 @@ class RemoteTab:
         row = ttk.Frame(box)
         row.pack(fill="x")
         ttk.Checkbutton(row, text=tr("Autoriser le contrôle de ce PC", "Allow the control of this PC"), variable=self.enabled, command=self.switch).pack(side="left")
+        self.startup = tk.BooleanVar(value=startup.enabled() if startup.program() else False)
+        if startup.program():
+            ttk.Checkbutton(row, text=tr("Ouvrir avec Windows", "Open with Windows"), variable=self.startup, command=self.switch_startup).pack(side="left", padx=(16, 0))
         self.code_button = ttk.Button(row, text=tr("Afficher un code", "Show a code"), command=self.show_code)
         self.code = tk.StringVar()
         self.code_label = ttk.Label(row, textvariable=self.code, font=("TkDefaultFont", 16, "bold"))
+        self.vpn = tk.BooleanVar(value=self.settings.vpn)
+        self.vpn_box = ttk.Checkbutton(row, text=tr("Autoriser aussi mon VPN", "Also allow my VPN"), variable=self.vpn, command=self.switch_vpn)
+        self.here_text = ttk.Label(box)
         self.peers = ttk.Frame(box)
         self.note = ttk.Label(box, foreground="#666666", justify="left", wraplength=1100, text=tr(
             "Un PC associé peut surveiller celui-ci, lancer un modèle déjà réglé et l'arrêter, rien d'autre. Un modèle lancé à distance est ouvert au réseau local. GartyMoE doit rester ouvert ici.\nLes ordres sont signés, mais les échanges ne sont pas chiffrés : seulement sur un réseau de confiance.",
             "A paired PC can watch this one, start a model that is already tuned and stop it, nothing else. A model started remotely is open to the local network. GartyMoE must stay open here.\nThe orders are signed, but the exchanges are not encrypted: only on a network that you trust."))
+
+    def switch_startup(self):
+        try:
+            startup.switch(self.startup.get())
+        except OSError as e:
+            self.startup.set(not self.startup.get())
+            messagebox.showerror(tr("À distance", "Remote"), tr(f"Windows a refusé ce réglage : {e}", f"Windows refused this setting: {e}"))
 
     def listen(self) -> bool:
         try:
@@ -497,10 +510,21 @@ class RemoteTab:
             self.app.log(tr(f"contrôle à distance impossible : {e}", f"remote control failed: {e}"))
             return False
 
+    def open_ports(self) -> bool:
+        return firewall.allow(remote.PORT, sys.executable, (self.app.start.port_for_others(), default_server() or sys.executable), vpn=self.vpn.get())
+
+    def switch_vpn(self):
+        """The devices of a VPN do not have an address of the local network: the firewall stops them otherwise."""
+        if not self.open_ports():
+            self.vpn.set(not self.vpn.get())
+            messagebox.showwarning(tr("À distance", "Remote"), tr("Windows n'a pas donné l'autorisation : rien n'a changé. Pour recommencer, cliquez de nouveau sur la case et répondez Oui.",
+                                                                "Windows did not give the authorization: nothing has changed. To try again, click the box again and answer Yes."))
+        self.settings.vpn = self.vpn.get()
+        self.settings.save()
+
     def switch(self):
         if self.enabled.get():
-            start = self.app.start
-            if not firewall.allow(remote.PORT, sys.executable, (start.port_for_others(), default_server() or sys.executable)):
+            if not self.open_ports():
                 messagebox.showwarning(tr("À distance", "Remote"), tr("Windows n'a pas donné l'autorisation : les autres PC ne pourront pas se connecter. Pour recommencer, cochez de nouveau la case et répondez Oui.",
                                                                     "Windows did not give the authorization: the other PCs will not be able to connect. To try again, check the box again and answer Yes."))
                 self.enabled.set(False)
@@ -540,11 +564,17 @@ class RemoteTab:
         for w in self.peers.winfo_children():
             w.destroy()
         if not self.settings.enabled:
-            for w in (self.code_button, self.code_label, self.peers, self.note):
+            for w in (self.code_button, self.code_label, self.vpn_box, self.here_text, self.peers, self.note):
                 w.pack_forget()
+            if self.retry:
+                self.frame.after_cancel(self.retry)
+                self.retry = None
             return
+        if WINDOWS:
+            self.vpn_box.pack(side="left", padx=(16, 0))
         self.code_button.pack(side="left", padx=(16, 12))
         self.code_label.pack(side="left")
+        self.show_address()
         for ident, p in self.settings.peers.items():
             row = ttk.Frame(self.peers)
             row.pack(anchor="w", pady=2)
@@ -553,10 +583,26 @@ class RemoteTab:
         self.peers.pack(fill="x", pady=(6, 0)) if self.settings.peers else self.peers.pack_forget()
         self.note.pack(anchor="w", pady=(6, 0))
 
+    def show_address(self):
+        if self.retry:
+            self.frame.after_cancel(self.retry)
+            self.retry = None
+        address = lan_address()
+        if not address:  # just after the start of Windows, the network is not ready
+            self.here_text.pack_forget()
+            self.retry = self.frame.after(5000, self.show_address)
+            return
+        self.here_text.configure(text=tr(f"Adresse de ce PC : {address}   (à écrire sur l'autre PC s'il passe par un VPN, la recherche ne voit que le réseau local)",
+                                         f"Address of this PC: {address}   (to write on the other PC if it goes through a VPN, the search only sees the local network)"))
+        self.here_text.pack(anchor="w", pady=(6, 0), after=self.code_button.master)
+
     def close(self):
         if self.timer:
             self.frame.after_cancel(self.timer)
             self.timer = None
+        if self.retry:
+            self.frame.after_cancel(self.retry)
+            self.retry = None
         self.client = None
         self.closed.set()
         self.host.stop()

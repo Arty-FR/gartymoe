@@ -146,6 +146,16 @@ begin
         Result := True;
 end;
 
+{ "Open with Windows", only if it opens this copy. }
+procedure ForgetStartup;
+var
+  Value: String;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'GartyMoE', Value) then
+    if Pos(Lowercase(ExpandConstant('"{app}\GartyMoE.exe"')), Lowercase(Value)) = 1 then
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'GartyMoE');
+end;
+
 function InitializeUninstall: Boolean;
 begin
   Result := True;
@@ -159,7 +169,10 @@ var
   Code: Integer;
 begin
   if Step = usUninstall then
+  begin
+    ForgetStartup;
     Versions(True);
+  end;
   if Step <> usPostUninstall then
     Exit;
   RemoveDir(ExpandConstant('{app}\versions'));

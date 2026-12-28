@@ -20,7 +20,7 @@ from tkinter import font as tkfont
 
 import numpy as np
 
-from . import __version__, hardware, i18n, session, versions
+from . import __version__, hardware, i18n, session, startup, versions
 from .activity import DECODE, TRACE_HEADER, Activity, ActivityError, merge, trace_header, trace_records
 from .config import Config, start
 from .gguf import read_model
@@ -246,6 +246,11 @@ class App:
             if messagebox.askyesno("Versions", tr(f"Supprimer la version {name} ? Vos données ne sont pas touchées.", f"Delete version {name}? Your data is not touched."), parent=top):
                 versions.remove(base, name)
 
+        def use(base, name):
+            versions.activate(base, name)
+            if startup.program() and startup.enabled():
+                startup.switch(True, name)
+
         def update():
             path = filedialog.askopenfilename(parent=top, title=tr("Archive de GartyMoE", "Archive of GartyMoE"), filetypes=[("Archive", "*.zip")])
             if path:
@@ -253,13 +258,13 @@ class App:
                     if top.winfo_exists():
                         fill()
                     if messagebox.askyesno("Versions", tr(f"La version {name} est installée. L'utiliser au prochain démarrage ?", f"Version {name} is installed. Use it at the next start?")):
-                        versions.activate(base, name)
+                        use(base, name)
                         if top.winfo_exists():
                             fill()
                 self.run(tr("Installation de la mise à jour", "Installing the update"), lambda: versions.add(base, Path(path), self.progress), done)
         bar = ttk.Frame(top, padding=12)
         bar.pack(fill="x")
-        ttk.Button(bar, text=tr("Utiliser cette version", "Use this version"), command=lambda: act(versions.activate)).pack(side="left")
+        ttk.Button(bar, text=tr("Utiliser cette version", "Use this version"), command=lambda: act(use)).pack(side="left")
         if WINDOWS:
             ttk.Button(bar, text=tr("Installer une archive...", "Install an archive..."), command=update).pack(side="left", padx=8)
         else:
@@ -999,8 +1004,10 @@ class App:
         self.root.destroy()
 
 
-def main(config: str | None = None, folder: str | None = None):
+def main(config: str | None = None, folder: str | None = None, minimized: bool = False):
     root = tk.Tk(className="gartymoe")
+    if minimized:
+        root.iconify()
     app = App(root, Path(folder) if folder else data_folder())
     if config:
         root.after(200, app.load_config, config)

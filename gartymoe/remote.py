@@ -77,6 +77,7 @@ class Settings:
         except (OSError, ValueError):
             d = {}
         self.enabled: bool = bool(d.get("enabled"))
+        self.vpn: bool = bool(d.get("vpn"))
         self.peers: dict[str, dict] = d.get("peers", {})   # id -> name, key: they control this PC
         self.hosts: dict[str, dict] = d.get("hosts", {})   # id -> name, address, key: this PC controls them
 
@@ -84,7 +85,7 @@ class Settings:
         with self.lock:
             tmp = self.path.with_suffix(".tmp")
             with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-                json.dump({"enabled": self.enabled, "peers": self.peers, "hosts": self.hosts}, f)
+                json.dump({"enabled": self.enabled, "vpn": self.vpn, "peers": self.peers, "hosts": self.hosts}, f)
             os.replace(tmp, self.path)
 
 

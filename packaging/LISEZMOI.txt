@@ -13,6 +13,6 @@ Au premier lancement, Windows peut afficher un avertissement : les fichiers ne s
 
 Vos donnees (profils, reglages, resultats) sont dans %LOCALAPPDATA%\GartyMoE. Rien n'est envoye sur Internet.
 Mise a jour : bouton "Versions...", puis "Installer une archive...". Le meme bouton permet de revenir a une version precedente.
-Desinstallation : supprimez le dossier extrait. Pour effacer aussi vos donnees, supprimez %LOCALAPPDATA%\GartyMoE. Vos modeles ne sont jamais touches.
+Desinstallation : decochez "Ouvrir avec Windows" dans l'onglet "A distance" si vous l'aviez coche, puis supprimez le dossier extrait. Pour effacer aussi vos donnees, supprimez %LOCALAPPDATA%\GartyMoE. Vos modeles ne sont jamais touches.
 
 Licences : versions\<version>\licenses

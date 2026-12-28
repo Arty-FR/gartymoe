@@ -241,7 +241,7 @@ def cmd_remove(args):
 
 def cmd_ui(args):
     from .ui import main as ui
-    ui(args.config, args.folder)
+    ui(args.config, args.folder, args.minimized)
 
 
 def main() -> int:
@@ -321,6 +321,7 @@ def main() -> int:
     p = command("ui", cmd_ui, tr("Ouvrir l'application", "Open the application"))
     p.add_argument("config", nargs="?")
     p.add_argument("--folder", help=tr("dossier des profils, plans et mesures", "folder of the profiles, plans and measurements"))
+    p.add_argument("--minimized", action="store_true", help=tr("fenêtre réduite dans la barre des tâches", "window reduced to the task bar"))
     if versions.root() and not WINDOWS:
         command("remove", cmd_remove, tr("Désinstaller GartyMoE", "Uninstall GartyMoE"))
     args = ap.parse_args()

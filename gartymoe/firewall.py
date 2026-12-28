@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import ipaddress
 import os
 import subprocess
 from ctypes import wintypes
@@ -10,6 +11,8 @@ from pathlib import Path
 from .system import FLAGS, WINDOWS
 
 RULE = "GartyMoE"
+# a VPN gives one of these addresses to its devices, they never come from the internet (the last one: Tailscale)
+VPN = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]
 POLICY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy"
 NARROW = ("LA4", "LA6", "IF", "IFType", "RPort", "Svc", "LUAuth", "RMAuth", "RUAuth", "AppPkgId", "Security", "LUOwn")  # rules for special cases
 
@@ -35,8 +38,18 @@ def has_port(ranges: list[str], port: int) -> bool:
     return False
 
 
-def verdict(rules: list[str], port: int, program: str) -> tuple[bool, bool]:
-    """(allowed, blocked) for the devices of a private network. A rule that blocks wins over the others."""
+def covers_vpn(addresses: list[str]) -> bool:
+    nets = []
+    for a in addresses:
+        try:
+            nets.append(ipaddress.ip_network(a))
+        except ValueError:
+            pass  # LocalSubnet, or a range
+    return all(any(v.version == n.version and v.subnet_of(n) for n in nets) for v in VPN)
+
+
+def verdict(rules: list[str], port: int, program: str, vpn: bool = False) -> tuple[bool, bool]:
+    """(allowed, blocked) for the devices of a private network, and for those of a VPN if asked. A rule that blocks wins over the others."""
     allowed = blocked = False
     path = os.path.normcase(program)
     for rule in rules:
@@ -52,22 +65,23 @@ def verdict(rules: list[str], port: int, program: str) -> tuple[bool, bool]:
         if f.get("Action") == ["Block"]:
             blocked = True
         elif f.get("Action") == ["Allow"] and ("App" in f or "LPort" in f):
-            allowed |= "LocalSubnet" in f.get("RA4", []) or not ("RA4" in f or "RA6" in f)
+            allowed |= "LocalSubnet" in f.get("RA4", []) and (not vpn or covers_vpn(f["RA4"])) or not ("RA4" in f or "RA6" in f)
     return allowed, blocked
 
 
-def state(port: int, program: str) -> tuple[bool, bool]:
+def state(port: int, program: str, vpn: bool = False) -> tuple[bool, bool]:
     if not WINDOWS:
         return True, False
     try:
-        return verdict(read_rules(), port, program) if enabled() else (True, False)
+        return verdict(read_rules(), port, program, vpn) if enabled() else (True, False)
     except OSError:
         return True, False  # unreadable: do not bother the user
 
 
-def command(port: int | str, program: str, blocked: bool, known: bool) -> tuple[str, str]:
-    """(program, arguments) that allow the port, or several separated by commas, only from the local network. The older rules that would remain are removed."""
-    add = f'advfirewall firewall add rule name="{RULE}" dir=in action=allow protocol=TCP localport={port} profile=private remoteip=localsubnet'
+def command(port: int | str, program: str, blocked: bool, known: bool, vpn: bool = False) -> tuple[str, str]:
+    """(program, arguments) that allow the port, or several separated by commas, only from the local network and the VPN if asked. The older rules that would remain are removed."""
+    remote = ",".join(["localsubnet", *(str(n) for n in VPN if vpn)])
+    add = f'advfirewall firewall add rule name="{RULE}" dir=in action=allow protocol=TCP localport={port} profile=private remoteip={remote}'
     folder = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
     netsh, before = str(folder / "netsh.exe"), []
     if known:
@@ -95,18 +109,24 @@ def run_as_admin(program: str, arguments: str) -> bool:
     return True
 
 
-def allow(port: int, program: str, *others: tuple[int, str]) -> bool:
+def allow(port: int, program: str, *others: tuple[int, str], vpn: bool = False) -> bool:
     """The other devices of the local network can reach these ports. Windows asks for an authorization only if a rule is missing.
-    others: more (port, program), all in one rule, because a new rule replaces the older one."""
-    targets = [(port, program), *others]
-    states = [state(*t) for t in targets]
-    if all(s == (True, False) for s in states):
+    others: more (port, program), all in one rule, because a new rule replaces the older one.
+    vpn: also the devices of a VPN. Without it, a rule that lets them in is replaced."""
+    if not WINDOWS:
         return True
-    known = any(f"|Name={RULE}|" in r for r in read_rules())
+    targets = [(port, program), *others]
+    states = [state(*t, vpn) for t in targets]
+    try:
+        mine = [r for r in read_rules() if f"|Name={RULE}|" in r]
+    except OSError:
+        return True  # unreadable: do not bother the user
+    if all(s == (True, False) for s in states) and (vpn or not any(covers_vpn([p[4:] for p in r.split("|") if p.startswith("RA4=")]) for r in mine)):
+        return True
     blocked = next((t[1] for t, s in zip(targets, states) if s[1]), "")
-    if not run_as_admin(*command(",".join(str(p) for p in dict.fromkeys(t[0] for t in targets)), blocked or program, bool(blocked), known)):
+    if not run_as_admin(*command(",".join(str(p) for p in dict.fromkeys(t[0] for t in targets)), blocked or program, bool(blocked), bool(mine), vpn)):
         return False
-    return all(state(*t) == (True, False) for t in targets)
+    return all(state(*t, vpn) == (True, False) for t in targets)
 
 
 def public_network(address: str) -> bool:

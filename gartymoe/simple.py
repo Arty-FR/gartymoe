@@ -407,7 +407,7 @@ class StartTab:
         if not self.lan.get():
             return
         remote_control = ((remote.PORT, sys.executable),) if self.app.remote.settings.enabled else ()  # one rule holds both ports
-        if not firewall.allow(self.port(), self.app.config.server, *remote_control):
+        if not firewall.allow(self.port(), self.app.config.server, *remote_control, vpn=bool(remote_control) and self.app.remote.settings.vpn):
             messagebox.showwarning(tr("Réseau local", "Local network"), tr("Windows n'a pas donné l'autorisation : le serveur marchera sur ce PC, mais pas depuis les autres appareils. Pour recommencer, relancez le serveur et répondez Oui.",
                                                                           "Windows did not give the authorization: the server will work on this PC, but not from the other devices. To try again, start the server again and answer Yes."))
             return

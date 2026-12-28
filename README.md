@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.13.** Windows, and a first package for Linux. Speed was measured on one machine with two MoE models and one dense model.
+> **Experimental, version 0.1.15.** Windows, and a first package for Linux. Speed was measured on one machine with two MoE models and one dense model.
 
 ## What it does
 
@@ -100,7 +100,7 @@ A dense model uses all its parts for every token: there is no expert to place. G
 
 ## Another PC as a remote control
 
-On the PC with the graphics cards, open the "Remote" tab and check "Allow the control of this PC": a code appears. On the other PC, Windows or Linux, with or without a graphics card, click "Search my network" in the same tab and type the code. Once is enough. You can then watch the PC, see the experts light up, start a model that was already tuned there, and stop it. GartyMoE must stay open on the first PC.
+On the PC with the graphics cards, open the "Remote" tab and check "Allow the control of this PC": a code appears. On the other PC, Windows or Linux, with or without a graphics card, click "Search my network" in the same tab and type the code. Once is enough. You can then watch the PC, see the experts light up, start a model that was already tuned there, and stop it. GartyMoE must stay open on the first PC: check "Open with Windows" to open it in the task bar as soon as your Windows session opens. Through a VPN to your home, also check "Also allow my VPN" there, and write the address of the first PC instead of searching.
 
 A paired PC can do nothing else: it chooses in the list and never sends a path or a command. Its orders are signed, but the exchanges are not encrypted: trusted local network only.
 
@@ -111,7 +111,7 @@ A paired PC can do nothing else: it chooses in the list and never sends a path o
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
 - An agent on another machine: choose "Local network" before starting the server, then give the agent the address and the key shown in the window. The key can be turned off: every device of the network can then use the model. The first time, Windows asks to authorize a rule of its firewall named `GartyMoE`: only this port, only the local network, only on a network marked as private. Delete this rule if you remove GartyMoE. Not encrypted: trusted local network only.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
-- Linux: the package was built and tried in WSL, not yet on a real Linux PC. The speed was never measured there.
+- Linux: the application was opened in WSL and on a real PC with Arch Linux, without a graphics card, as the remote control of a Windows PC. The engine has never run there with a graphics card.
 - Nothing was run with a GPU that is not from NVIDIA.
 
 ## Privacy

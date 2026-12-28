@@ -62,6 +62,22 @@ class Firewall(unittest.TestCase):
             self.assertTrue(firewall.allow(8081, EXE, (47800, "other.exe")))
             admin.assert_called_once()
 
+    def test_vpn(self):
+        """The rule is made again when the choice changes, and only then. Addresses as Windows writes them."""
+        wide = RULE.replace("RA4=LocalSubnet", "RA4=LocalSubnet|RA4=10.0.0.0/255.0.0.0|RA4=172.16.0.0/255.240.0.0|RA4=192.168.0.0/255.255.0.0|RA4=100.64.0.0/255.192.0.0")
+        for rule, vpn, expected in ((RULE, True, False), (wide, True, True), (wide, False, True), (RULE.replace("|RA4", "|RA4=10.8.0.0/255.255.255.0|RA4"), True, False)):
+            self.assertEqual(firewall.verdict([rule], 8081, EXE, vpn), (expected, False))
+        for before, after, vpn in ((RULE, wide, True), (wide, RULE, False)):
+            with mock.patch.object(firewall, "WINDOWS", True), mock.patch.object(firewall, "enabled", return_value=True), mock.patch.object(firewall, "read_rules", return_value=[before]) as rules, \
+                    mock.patch.object(firewall, "run_as_admin") as admin:
+                self.assertTrue(firewall.allow(8081, EXE, vpn=not vpn))
+                admin.assert_not_called()
+                admin.side_effect = lambda *_: rules.configure_mock(return_value=[after]) or True
+                self.assertTrue(firewall.allow(8081, EXE, vpn=vpn))
+                arguments = admin.call_args[0][1]
+                self.assertEqual("remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10" in arguments, vpn)
+                self.assertIn('delete rule name="GartyMoE"', arguments)
+
     @unittest.skipUnless(os.name == "nt", "Windows")
     def test_real_system(self):
         """Reads this machine without changing it, and runs a compound command the way it will be run."""

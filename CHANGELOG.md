@@ -2,26 +2,22 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.13] - unreleased
+## [0.1.15] - 2026-12-28
 
 ### Added
+- "Open with Windows", in the "Remote" tab: GartyMoE opens in the task bar when the Windows session opens, ready for the remote control. Off by default. The uninstaller removes it.
 - "Remote" tab: a PC of the local network, even without a graphics card, controls GartyMoE on another one. It shows the model, the speed, the context, the memory, the load and the temperature of the cards, and the experts that light up. It starts a model that was already tuned there, and stops it. The two PCs are paired once with a code of 6 digits. Off by default. The orders are signed, the exchanges are not encrypted: trusted local network only.
+- Remote control through a VPN: "Also allow my VPN" opens the firewall of Windows to the private addresses that a VPN gives to its devices, for the ports of GartyMoE only. Off by default. The tab shows the address to write on the other PC.
+- Dense models, which have no experts. GartyMoE splits the layers between the GPUs, reduces the batch before a layer goes to the system memory, finds the largest context that keeps the whole model on the GPUs, and measures. Compared with llama.cpp on one model only, Qwen3.8 27B (`qwen35`): the generation is 2.0 times faster with a context of 172,032 tokens, mostly because MTP is turned on. The settings of MoE models do not change.
 - A package for Linux, one AppImage file: it copies GartyMoE into the folder of the user at the first start and adds it to the menu, with an entry to uninstall it. Compiled on Ubuntu 22.04 with CUDA 12.8.
 - Linux: the server opens in the terminal of the user. Without a terminal, the application has a button to stop it.
+- An installer for Windows, `packaging/gartymoe.iss`: Start menu, no administrator rights, removal from the Windows settings. The portable archive stays available, and both are updated with the `Versions...` button.
 - Without an NVIDIA driver, the application says so when it opens, instead of after the choice of a model.
+- Vision-only and embedding files are refused with an explanation.
 
 ### Fixed
 - The files of a tuned configuration no longer have the same name for two models: a known result could start the model that was tuned last. Results of the older versions are checked, and measured again if their files belong to another model.
 - On a small screen, the column of the settings can be scrolled: its last fields were hidden.
-
-## [0.1.12] - unreleased
-
-### Added
-- Dense models, which have no experts. GartyMoE splits the layers between the GPUs, reduces the batch before a layer goes to the system memory, finds the largest context that keeps the whole model on the GPUs, and measures. Compared with llama.cpp on one model only, Qwen3.8 27B (`qwen35`): the generation is 2.0 times faster with a context of 172,032 tokens, mostly because MTP is turned on. The settings of MoE models do not change.
-- Vision-only and embedding files are refused with an explanation.
-- An installer for Windows, `packaging/gartymoe.iss`: Start menu, no administrator rights, removal from the Windows settings. The portable archive stays available, and both are updated with the `Versions...` button.
-
-### Fixed
 - When all the contexts have the same speed but for the noise of the measures, the cursor now chooses a larger context.
 
 ## [0.1.11] - 2026-12-28
