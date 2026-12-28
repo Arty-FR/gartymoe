@@ -1,3 +1,4 @@
+import gc
 import json
 import socket
 import struct
@@ -43,6 +44,8 @@ class Window(unittest.TestCase):
             self.root = tk.Tk()
         except tk.TclError as e:
             self.skipTest(str(e))
+        gc.disable()  # see close()
+        self.addCleanup(gc.enable)
         self.root.withdraw()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -68,6 +71,9 @@ class Window(unittest.TestCase):
             self.root.destroy()
         except tk.TclError:  # already closed by the test
             pass
+        # Tk variables freed by a worker thread wait one second each for a main loop that the tests do not have
+        self.app = self.root = None
+        gc.collect()
 
     def wait(self, condition):
         end = time.time() + 20
