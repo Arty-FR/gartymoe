@@ -144,6 +144,7 @@ class Window(unittest.TestCase):
         app.start.settings["port"] = free = autotune.free_port(18080)
         load = {"cpu": 5, "ram_total": 32000, "ram_used": 8000, "gpus": [{"name": "G", "used": 1024, "total": 2048, "load": 7, "temperature": 40, "watts": None}]}
         launched = mock.Mock(window=True)
+        launched.running.return_value = False
 
         class Local(remote.Listener):  # not on the network: the firewall of this machine would ask
             def __init__(self, address, handler):
@@ -193,8 +194,7 @@ class Window(unittest.TestCase):
             self.assertIn("4 activations", tab.grid_text.get())
             tab.stop()
             self.wait(lambda: launched.stop.called)
-            app.server.state = "stopped"
-            self.wait(lambda: not trace.exists())
+            self.wait(lambda: not app.server.alive and not trace.exists())
             app.switch_language()  # built again: still allowed, still paired
             tab = app.remote
             self.addCleanup(i18n.set_language, "fr")

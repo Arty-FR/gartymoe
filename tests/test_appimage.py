@@ -95,8 +95,10 @@ class Terminal(unittest.TestCase):
                     time.sleep(0.05)
                 time.sleep(0.3)
                 self.assertIsNone(launched.process.poll())
+                self.assertTrue(launched.running())
                 launched.stop()
                 launched.process.wait(10)
+                self.assertFalse(launched.running())
 
     @unittest.skipUnless(os.name == "nt", "Windows")
     def test_stop_windows(self):
@@ -111,8 +113,10 @@ class Terminal(unittest.TestCase):
             while not (mark.exists() and mark.read_text()) and time.time() < end:
                 time.sleep(0.05)
             pid = mark.read_text()
+            self.assertTrue(launched.running())
             launched.stop()
             launched.process.wait(10)
+            self.assertFalse(launched.running())
             self.assertNotIn(pid, subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout.split())
 
 

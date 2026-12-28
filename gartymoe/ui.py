@@ -66,6 +66,10 @@ class Server:
     def alive(self) -> bool:
         return self.state in ("loading", "ready")
 
+    def stop(self) -> None:
+        self.launched.stop()
+        self.state = "stopped"
+
 
 class App:
     def __init__(self, root: tk.Tk, folder: Path):
@@ -144,7 +148,7 @@ class App:
         ttk.Button(self.banner_buttons, text=tr("Ouvrir dans le navigateur", "Open in the browser"), command=lambda: webbrowser.open(self.server.url)).pack(side="left")
         ttk.Button(self.banner_buttons, text=tr("Copier l'adresse", "Copy the address"), command=self.copy_address).pack(side="left", padx=8)
         self.key_button = ttk.Button(self.banner_buttons, text=tr("Copier la clé", "Copy the key"), command=lambda: self.copy(self.server.key))
-        self.end_button = ttk.Button(self.banner_buttons, text=tr("Arrêter le serveur", "Stop the server"), command=lambda: self.server.launched.stop())
+        self.end_button = ttk.Button(self.banner_buttons, text=tr("Arrêter le serveur", "Stop the server"), command=lambda: self.server.stop())
         self.banner.bind("<Configure>", lambda e: self.banner_detail.configure(wraplength=max(200, e.width - 40)))
         self.banner_title.pack(fill="x")
         self.banner_detail.pack(fill="x")
@@ -451,7 +455,7 @@ class App:
 
         def body():
             seen, refused, limit = False, 0, time.monotonic() + 60
-            while self.server is server:
+            while self.server is server and server.alive:
                 try:
                     with urllib.request.urlopen(server.url + "/health", timeout=5) as r:
                         state, seen, refused = "ready" if r.status == 200 else "loading", True, 0
@@ -464,7 +468,7 @@ class App:
                         refused += 1
                         gone = refused >= 3 if seen else time.monotonic() > limit
                         state = server.state if not gone else "stopped" if server.state == "ready" else "failed"
-                if state != server.state:
+                if state != server.state and server.alive:
                     self.events.put(("server", server, state))
                 if state in ("stopped", "failed"):
                     return
@@ -527,7 +531,8 @@ class App:
                     if m := re.match(r"\[(\d+)/(\d+)\]", self.task.detail):
                         self.advance(int(m[1]), int(m[2]))
             elif e[0] == "server":
-                e[1].state = e[2]
+                if e[1].alive:  # not after a stop
+                    e[1].state = e[2]
             elif e[0] == "call":
                 e[1]()
             elif e[0] == "result":

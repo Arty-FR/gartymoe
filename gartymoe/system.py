@@ -141,13 +141,23 @@ class Launched:
             return
         if not self.pid_file:
             self.process.terminate()
-            return
+        elif pid := self._pid():
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+    def running(self) -> bool:
+        """Its memory is free only when this is False."""
+        return bool(self._pid()) if self.pid_file else self.process.poll() is None
+
+    def _pid(self) -> int:
+        """Number of the server opened in a terminal, 0 if it is gone."""
         try:
             pid = int(self.pid_file.read_text())
-            if b"llama-server" in Path(f"/proc/{pid}/cmdline").read_bytes():  # the number can belong to another program by now
-                os.kill(pid, signal.SIGTERM)
+            return pid if b"llama-server" in Path(f"/proc/{pid}/cmdline").read_bytes() else 0  # the number can belong to another program by now
         except (OSError, ValueError):
-            pass
+            return 0
 
 
 def open_script(path: str | Path, log: str | Path) -> Launched:

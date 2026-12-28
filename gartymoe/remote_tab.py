@@ -109,6 +109,9 @@ class Here:
             return {}
 
     def stop(self) -> bool:
+        """True if there was a server."""
+        old = self.app.server.launched if self.app.server else None
+
         def body():
             app = self.app
             if app.live:
@@ -116,11 +119,14 @@ class Here:
             elif app.server and app.server.alive:
                 if not app.server.launched:
                     raise RemoteError("port")
-                app.server.launched.stop()
+                app.server.stop()
             else:
                 return False
             return True
-        return self.on_window(body)
+        stopped, limit = self.on_window(body), time.monotonic() + 20
+        while stopped and old and old.running() and time.monotonic() < limit:  # two models do not fit in the memory
+            time.sleep(0.2)
+        return stopped
 
     def start(self, ident: str, experts: bool = False) -> dict:
         item = next((x for x in self.known() if x["id"] == ident), None)
