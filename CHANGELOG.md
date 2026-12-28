@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [0.1.11] - unreleased
+## [0.1.11] - 2026-12-28
 
 ### Added
 - "Local network" works without any other setting: GartyMoE adds the rule of the Windows firewall, only for the chosen port and the devices of the local network. Windows asks for an authorization the first time, and again if the port changes.
