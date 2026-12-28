@@ -51,6 +51,17 @@ class Firewall(unittest.TestCase):
             admin.side_effect = lambda *_: rules.configure_mock(return_value=[RULE]) or True
             self.assertTrue(firewall.allow(8081, EXE))
 
+    def test_two_ports(self):
+        """The server and the remote control are in one rule: opening one must not close the other."""
+        both = RULE.replace("LPort=8081", "LPort=8081|LPort=47800")
+        with mock.patch.object(firewall, "WINDOWS", True), mock.patch.object(firewall, "enabled", return_value=True), mock.patch.object(firewall, "read_rules", return_value=[RULE]) as rules, \
+                mock.patch.object(firewall, "run_as_admin") as admin:
+            admin.side_effect = lambda *_: rules.configure_mock(return_value=[both]) or True
+            self.assertTrue(firewall.allow(8081, EXE, (47800, "other.exe")))
+            self.assertIn("localport=8081,47800", admin.call_args[0][1])
+            self.assertTrue(firewall.allow(8081, EXE, (47800, "other.exe")))
+            admin.assert_called_once()
+
     @unittest.skipUnless(os.name == "nt", "Windows")
     def test_real_system(self):
         """Reads this machine without changing it, and runs a compound command the way it will be run."""

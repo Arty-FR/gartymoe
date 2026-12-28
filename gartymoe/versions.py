@@ -53,9 +53,9 @@ def activate(base: Path, name: str) -> None:
     os.replace(tmp, base / "current.txt")
 
 
-def check(folder: Path) -> None:
+def check(folder: Path, progress=lambda size: None) -> None:
     """Every file of a version, against its list."""
-    listed = set()
+    listed, done = set(), 0
     for line in (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
         digest, _, name = line.partition("  ")
         path = folder / name
@@ -65,6 +65,8 @@ def check(folder: Path) -> None:
         with open(path, "rb") as f:
             while block := f.read(1 << 20):
                 h.update(block)
+                done += len(block)
+                progress(done)
         if h.hexdigest() != digest:
             raise VersionError(tr(f"fichier abîmé : {name}", f"damaged file: {name}"))
         listed.add(name)

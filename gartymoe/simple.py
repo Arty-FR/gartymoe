@@ -6,12 +6,13 @@ import math
 import re
 import secrets
 import socket
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import autotune, firewall, hardware, history, learn, session
+from . import autotune, firewall, hardware, history, learn, remote, session
 from .activity import Activity, ActivityError, merge
 from .config import Config
 from .dense import DenseTuner
@@ -163,6 +164,35 @@ def use_note(dense: bool) -> str:
     return tr("Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", "Keep only what you do: with a very large context,\nthe model then answers faster.")
 
 
+def scrolled(parent: ttk.Frame) -> ttk.Frame:
+    """A column that can be scrolled when the window is too short for it, on a small laptop for example."""
+    canvas = tk.Canvas(parent, highlightthickness=0, borderwidth=0, background=ttk.Style(parent).lookup("TFrame", "background") or parent.winfo_toplevel()["bg"])
+    bar = ttk.Scrollbar(parent, command=canvas.yview)
+    canvas.configure(yscrollcommand=bar.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    inner = ttk.Frame(canvas)
+    canvas.create_window(0, 0, window=inner, anchor="nw")
+
+    def fit(_=None):
+        canvas.configure(width=inner.winfo_reqwidth(), scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
+        if inner.winfo_reqheight() > canvas.winfo_height() > 1:
+            bar.pack(side="right", fill="y", before=canvas)
+        else:
+            bar.pack_forget()
+            canvas.yview_moveto(0)
+
+    def wheel(delta):
+        if bar.winfo_ismapped():
+            canvas.yview_scroll(delta, "units")
+    canvas.configure(yscrollincrement=20)
+    for w in (inner, canvas):
+        w.bind("<Configure>", fit)
+    events = (("<MouseWheel>", lambda e: wheel(-2 if e.delta > 0 else 2)), ("<Button-4>", lambda e: wheel(-2)), ("<Button-5>", lambda e: wheel(2)))
+    canvas.bind("<Enter>", lambda _: [canvas.bind_all(name, action) for name, action in events])
+    canvas.bind("<Leave>", lambda _: [canvas.unbind_all(name) for name, _ in events])
+    return inner
+
+
 class StartTab:
     def __init__(self, app, frame: ttk.Frame):
         self.app = app
@@ -177,6 +207,7 @@ class StartTab:
         left.pack(side="left", fill="y")
         self.go = ttk.Button(left, text=tr("Lancer l'optimisation", "Start the optimization"), command=self.optimize)
         self.go.pack(side="bottom", anchor="w", pady=6)  # first, so that a small window never hides it
+        left = scrolled(left)
         right = ttk.Frame(frame)
         right.pack(side="left", fill="both", expand=True)
 
@@ -375,7 +406,8 @@ class StartTab:
         """Lets the other devices in, before the server starts: Windows blocks them otherwise."""
         if not self.lan.get():
             return
-        if not firewall.allow(self.port(), self.app.config.server):
+        remote_control = ((remote.PORT, sys.executable),) if self.app.remote.settings.enabled else ()  # one rule holds both ports
+        if not firewall.allow(self.port(), self.app.config.server, *remote_control):
             messagebox.showwarning(tr("Réseau local", "Local network"), tr("Windows n'a pas donné l'autorisation : le serveur marchera sur ce PC, mais pas depuis les autres appareils. Pour recommencer, relancez le serveur et répondez Oui.",
                                                                           "Windows did not give the authorization: the server will work on this PC, but not from the other devices. To try again, start the server again and answer Yes."))
             return
@@ -654,6 +686,36 @@ class StartTab:
             return
         port = self.port()
         self.open_access()
-        autotune.open_launcher(self.write(self.app.folder / f"serveur{LAUNCHER}"))
-        self.app.watch_server(port, True, *self.shared())
-        self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))
+        self.started(autotune.open_launcher(self.write(self.app.folder / f"serveur{LAUNCHER}")), port)
+
+    def port_for_others(self) -> int:
+        """The port that another PC will use, also before the choice of a model."""
+        port = self.port() or self.settings.get("port")
+        if not port:
+            port = self.settings["port"] = autotune.free_port()
+            self.save_settings()
+        return port
+
+    def launch_for_others(self, config: Config, port: int, about: dict):
+        """Asked by a paired PC: a measured configuration, open to the local network. The access chosen here for this PC does not change."""
+        if self.ask_key.get() and not self.settings.get("key"):
+            self.settings["key"] = secrets.token_hex(16)
+            self.save_settings()
+        config.close_access()
+        config.set("--host", "0.0.0.0")
+        config.set("--port", str(port))
+        key = self.settings["key"] if self.ask_key.get() else ""
+        config.env["LLAMA_ARG_ALIAS"] = short_name(Path(config.get("-m")))
+        if key:
+            config.env["LLAMA_API_KEY"] = key
+        path = self.app.folder / f"serveur{LAUNCHER}"
+        path.write_text(config.to_shell() if LAUNCHER == ".sh" else config.to_bat(), encoding="utf-8", newline="")
+        address = lan_address()
+        self.started(autotune.open_launcher(path), port, about, (f"http://{address}:{port}/v1" if address else "", key))
+
+    def started(self, launched, port: int, about: dict | None = None, shared: tuple[str, str] | None = None):
+        self.app.watch_server(port, launched.window, *(self.shared() if shared is None else shared))
+        self.app.server.launched = launched
+        self.app.server.about = about or {"model": self.app.model.name, "context": self.chosen.candidate.context}
+        if launched.window:
+            self.app.status.set(tr(f"Serveur lancé dans sa propre fenêtre : http://127.0.0.1:{port}", f"Server started in its own window: http://127.0.0.1:{port}"))

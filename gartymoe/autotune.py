@@ -5,6 +5,7 @@ The search tunes the settings that do not depend on each other one after the oth
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -25,12 +26,12 @@ import numpy as np
 from . import learn, session
 from .activity import DECODE, Activity
 from .config import Config
-from .gguf import Model
+from .gguf import Model, read_model
 from .hardware import Device
 from .i18n import tr
 from .memory import MemoryError_, estimate
 from .placement import DEFAULT_COSTS, Plan, PlacementError, Target, build_plan, device_mib, evaluate
-from .system import FLAGS, engine_path
+from .system import FLAGS, Launched, engine_path, open_script
 
 FORMAT, VERSION = "expertflow-results", 1
 CONTEXTS = [32768, 65536, 131072, 196608, 262144, 393216, 524288, 655360, 786432, 1048576]
@@ -156,7 +157,7 @@ class Store:
     def __init__(self, folder: Path, model: Model, devices: list[Device], server: str | Path):
         server = Path(server)
         # the content, not the dates: an update of the application with the same engine keeps the results
-        stamp = [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(server.parent.glob("*")) if p.suffix in (".dll", ".so", ".exe", "")
+        stamp = [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(server.parent.glob("*")) if (p.suffix in (".dll", ".so", ".exe", "") or ".so." in p.name)
                  and p.is_file()] if server.exists() else []
         machine = json.dumps([platform.system(), *([d.id, d.name, d.total_mib] for d in devices), *stamp])
         self.path = folder / f"{model.fingerprint[:12]}-{hashlib.sha256(machine.encode()).hexdigest()[:12]}.json"
@@ -176,6 +177,42 @@ class Store:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)
+
+
+@functools.lru_cache(16)
+def _fingerprint(path: str, date: int) -> str:
+    try:
+        return read_model(path).fingerprint
+    except (OSError, ValueError):
+        return ""
+
+
+def known(folder: Path) -> list[dict]:
+    """What was already measured on this machine and can start again: for each model, the fastest result of each context, from its last search."""
+    out, seen = [], set()
+    for path in sorted(folder.glob("*-*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            if d.get("format") != FORMAT or d.get("version") != VERSION or path.name[:12] in seen:
+                continue
+            best = {}
+            for r in d["results"]:
+                saved = Path(r["launcher"]).with_suffix(".config.json")
+                if r["status"] != "ok" or not saved.is_file():
+                    continue
+                config, context = Config.load(saved), r["candidate"]["context"]
+                file = Path(config.get("-m"))
+                if not file.is_file() or _fingerprint(str(file), file.stat().st_mtime_ns)[:12] != path.name[:12]:  # up to 0.1.12, two models could share a file
+                    continue
+                if config.get("-c") == str(context) and r["speed"] > best.get(context, {"speed": 0})["speed"]:
+                    best[context] = {"id": hashlib.sha256(str(saved).encode()).hexdigest()[:16], "model": Path(config.get("-m")).stem, "context": context, "speed": r["speed"],
+                                     "prompt_speed": r.get("prompt_speed", 0.0), "saved": str(saved)}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if best:
+            seen.add(path.name[:12])
+            out.extend(best[c] for c in sorted(best))
+    return out
 
 
 class Watch:
@@ -330,7 +367,7 @@ class Tuner:
         used = sorted(set(np.unique(plan.device).tolist()) | set(range(len(self.gpus))))  # drop a slow device that got nothing
         plan = Plan(plan.model, [plan.devices[i] for i in used], np.searchsorted(used, plan.device).astype(np.int16), plan.meta)
         targets = [targets[i] for i in used]
-        path = self.folder / f"{c.key()}.placement"
+        path = self.path(c, ".placement")
         plan.save(path.with_suffix(".json"))
         plan.export_engine(path)
         k = self.config(c)
@@ -344,10 +381,17 @@ class Tuner:
 
     # measures
 
-    def measure(self, c: Candidate, retries: int = 2) -> Result:
-        key = c.key() + "-" + hashlib.sha256(json.dumps([self.goals.vram_limit_mib, self.goals.vram_margin_mib, self.goals.ram_limit_mib, LEVELS[self.goals.level],
+    def key(self, c: Candidate) -> str:
+        return c.key() + "-" + hashlib.sha256(json.dumps([self.goals.vram_limit_mib, self.goals.vram_margin_mib, self.goals.ram_limit_mib, LEVELS[self.goals.level],
                                                         self.activity.meta if self.activity else "dense", sorted(self.base.env.items()), self.base.args,
                                                         *[(a.meta, int(a.counts.sum())) for a in self.sessions]], default=str).encode()).hexdigest()[:8]
+
+    def path(self, c: Candidate, suffix: str) -> Path:
+        """Each model and each goal has its own files: a known result must start what was measured."""
+        return self.folder / f"{self.model.fingerprint[:8]}-{self.key(c)}{suffix}"
+
+    def measure(self, c: Candidate, retries: int = 2) -> Result:
+        key = self.key(c)
         self.tried += 1
         if key in self.store.results and self.relocate(self.store.results[key]):
             self.progress(tr(f"{c.context} tokens : resultat deja connu", f"{c.context} tokens: result already known"))
@@ -362,7 +406,7 @@ class Tuner:
             except (PlacementError, MemoryError_) as e:
                 r = Result(c, "memory", detail=str(e))
                 break
-            launcher = self.folder / f"{c.key()}{LAUNCHER}"
+            launcher = self.path(c, LAUNCHER)
             launcher.write_text(k.to_shell() if LAUNCHER == ".sh" else k.to_bat(), encoding="utf-8", newline="")
             k.save(launcher.with_suffix(".config.json"))
             log = launcher.with_suffix(".log")
@@ -396,6 +440,8 @@ class Tuner:
         if not launcher.is_file() or not saved.is_file():
             return False
         k = Config.load(saved)
+        if k.get("-m") != self.base.get("-m"):  # up to 0.1.12, another model could write the same file
+            return False
         if k.server != self.base.server:
             k.server, k.cwd = self.base.server, self.base.cwd
             launcher.write_text(k.to_shell() if launcher.suffix == ".sh" else k.to_bat(), encoding="utf-8", newline="")
@@ -531,12 +577,9 @@ def base_config(server: str, model: Model, devices: list[Device], rpc: str = "")
     return Config(str(server), args)
 
 
-def open_launcher(path: str | Path) -> None:
+def open_launcher(path: str | Path) -> Launched:
     """Starts the server in its own window, it outlives the application."""
-    if os.name == "nt":
-        os.startfile(path)
-    else:
-        subprocess.Popen(["sh", str(path)], stdin=subprocess.DEVNULL, start_new_session=True)
+    return open_script(path, Path(path).with_suffix(".log"))
 
 
 def write_launcher(result: Result, output: str | Path, env: dict[str, str] | None = None, host: str = "", port: int = 0) -> Path:

@@ -65,8 +65,8 @@ def state(port: int, program: str) -> tuple[bool, bool]:
         return True, False  # unreadable: do not bother the user
 
 
-def command(port: int, program: str, blocked: bool, known: bool) -> tuple[str, str]:
-    """(program, arguments) that allow the port, only from the local network. The older rules that would remain are removed."""
+def command(port: int | str, program: str, blocked: bool, known: bool) -> tuple[str, str]:
+    """(program, arguments) that allow the port, or several separated by commas, only from the local network. The older rules that would remain are removed."""
     add = f'advfirewall firewall add rule name="{RULE}" dir=in action=allow protocol=TCP localport={port} profile=private remoteip=localsubnet'
     folder = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
     netsh, before = str(folder / "netsh.exe"), []
@@ -95,15 +95,18 @@ def run_as_admin(program: str, arguments: str) -> bool:
     return True
 
 
-def allow(port: int, program: str) -> bool:
-    """The other devices of the local network can reach the server. Windows asks for an authorization only if a rule is missing."""
-    allowed, blocked = state(port, program)
-    if allowed and not blocked:
+def allow(port: int, program: str, *others: tuple[int, str]) -> bool:
+    """The other devices of the local network can reach these ports. Windows asks for an authorization only if a rule is missing.
+    others: more (port, program), all in one rule, because a new rule replaces the older one."""
+    targets = [(port, program), *others]
+    states = [state(*t) for t in targets]
+    if all(s == (True, False) for s in states):
         return True
     known = any(f"|Name={RULE}|" in r for r in read_rules())
-    if not run_as_admin(*command(port, program, blocked, known)):
+    blocked = next((t[1] for t, s in zip(targets, states) if s[1]), "")
+    if not run_as_admin(*command(",".join(str(p) for p in dict.fromkeys(t[0] for t in targets)), blocked or program, bool(blocked), known)):
         return False
-    return state(port, program) == (True, False)
+    return all(state(*t) == (True, False) for t in targets)
 
 
 def public_network(address: str) -> bool:

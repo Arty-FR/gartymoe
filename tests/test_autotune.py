@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from gartymoe import autotune, session
+from gartymoe import autotune, hardware, session
 from gartymoe.autotune import Candidate, Goals, Result, Tuner, choose, pareto
 from gartymoe.config import Config
 from gartymoe.gguf import read_model
@@ -124,6 +124,30 @@ class Autotune(unittest.TestCase):
                     self.assertIn(str(f), Path(r.launcher).read_text(encoding="utf-8"))
         self.assertEqual(paths[0], paths[1])
         self.assertNotEqual(paths[1], paths[2])
+
+    def test_known(self):
+        """What another PC can start: the fastest of each context, only if its files are still there and are the ones of this model."""
+        t = self.tuner(level="rapide")
+        rs = [r for r in t.search() if r.ok]
+        found = autotune.known(t.folder)
+        self.assertEqual({x["context"]: x["speed"] for x in found}, {c: max(r.speed for r in rs if r.candidate.context == c) for c in {r.candidate.context for r in rs}})
+        self.assertTrue(all(t.model.fingerprint[:8] in x["saved"] for x in found))  # not shared with another model
+        saved = Path(found[0]["saved"])
+        k = Config.load(saved)
+        k.set("-m", str(saved))
+        k.save(saved)
+        r = next(r for r in rs if Path(r.launcher).with_suffix(".config.json") == saved)
+        self.assertFalse(t.relocate(r))  # written by another model: measured again
+        self.assertNotIn(str(saved), [x["saved"] for x in autotune.known(t.folder)])
+        k.set("-m", "missing.gguf")
+        k.save(saved)
+        self.assertNotIn(str(saved), [x["saved"] for x in autotune.known(t.folder)])
+
+    def test_load(self):
+        text = "NVIDIA RTX, 100, 12288, 7, 41, 30.6\nOld card, 5, 100, [N/A], 40, [Not Supported]\nError\n"
+        self.assertEqual(hardware.parse_load(text), [{"name": "NVIDIA RTX", "used": 100, "total": 12288, "load": 7, "temperature": 41, "watts": 31},
+                                                     {"name": "Old card", "used": 5, "total": 100, "load": None, "temperature": 40, "watts": None}])
+        self.assertGreater(hardware.Monitor().read()["ram_total"], 100)
 
     def test_allocation_failure(self):
         class Tight(FakeTuner):

@@ -13,7 +13,7 @@ from unittest import mock
 
 import numpy as np
 
-from gartymoe import autotune, hardware, i18n, session
+from gartymoe import autotune, hardware, i18n, remote, session
 from gartymoe.system import WINDOWS
 from gartymoe.activity import DECODE, Activity
 from gartymoe.config import Config
@@ -58,6 +58,7 @@ class Window(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.allow = mock.patch("gartymoe.firewall.allow", return_value=True).start()  # never the firewall of this machine
+        self.driver = mock.patch("gartymoe.ui.nvidia_driver", return_value="621.01").start()  # the same on a machine without a GPU
         mock.patch("gartymoe.firewall.public_network", return_value=False).start()
         self.addCleanup(mock.patch.stopall)
         write_gguf(self.dir / "m.gguf", "qwen4exp", moe_tensors([0, 1, 2], 16), {"block_count": 3, "nextn_predict_layers": 1, "expert_count": 16, "expert_used_count": 2})
@@ -127,6 +128,92 @@ class Window(unittest.TestCase):
         process.kill.assert_called_once()
         self.assertEqual(self.errors, [])
         app.close()
+
+    def test_remote(self):
+        """This window controls itself: allow, code, list, start, watch, stop."""
+        app, tab = self.app, self.app.remote
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        folder = app.folder / "recherche"
+        folder.mkdir(parents=True)
+        saved = folder / "x.config.json"
+        Config(str(self.dir / "llama-server.exe"), ["-m", str(self.dir / "m.gguf"), "-c", "4096", "--port", "1"], {}).save(saved)
+        good = {"key": "k", "candidate": {"context": 4096}, "status": "ok", "speed": 50.0, "prompt_speed": 700.0, "launcher": str(saved.with_name("x.bat"))}
+        (folder / f"{read_model(self.dir / 'm.gguf').fingerprint[:12]}-0.json").write_text(json.dumps({"format": autotune.FORMAT, "version": autotune.VERSION, "results": [good, {**good, "status": "crash", "speed": 90.0}]}), encoding="utf-8")
+        app.start.settings["port"] = free = autotune.free_port(18080)
+        load = {"cpu": 5, "ram_total": 32000, "ram_used": 8000, "gpus": [{"name": "G", "used": 1024, "total": 2048, "load": 7, "temperature": 40, "watts": None}]}
+        launched = mock.Mock(window=True)
+
+        class Local(remote.Listener):  # not on the network: the firewall of this machine would ask
+            def __init__(self, address, handler):
+                super().__init__(("127.0.0.1", address[1]), handler)
+        with mock.patch("gartymoe.remote.Listener", Local), mock.patch("gartymoe.remote.PORT", port), mock.patch("gartymoe.remote_tab.simpledialog.askstring", side_effect=lambda *a, **k: tab.code.get()), \
+                mock.patch("tkinter.messagebox.askyesno", return_value=True), mock.patch.object(tab.here.monitor, "read", return_value=load), \
+                mock.patch("gartymoe.simple.autotune.open_launcher", return_value=launched) as opened, mock.patch("gartymoe.remote_tab.default_server", return_value=None), \
+                mock.patch("gartymoe.remote_tab.firewall.state", return_value=(True, False)), mock.patch("gartymoe.simple.lan_address", return_value="192.0.2.7"):
+            tab.enabled.set(True)
+            tab.switch()
+            self.assertEqual(self.allow.call_args[0][0], port)
+            self.assertEqual(self.allow.call_args[0][2][0], free)
+            self.assertRegex(tab.code.get(), r"^\d{3} \d{3}$")
+            tab.address.set("127.0.0.1")
+            tab.connect()
+            self.wait(lambda: tab.client)
+            self.assertEqual((tab.code.get(), len(tab.settings.peers), len(tab.settings.hosts)), ("", 1, 1))
+            tab.shown = True
+            self.wait(lambda: tab.models.get_children())
+            self.assertEqual(tab.models.item(tab.models.get_children()[0], "values")[0], "m")
+            self.assertIn("G   1,0 / 2,0 Gio   7 %   40 °C\n", tab.detail.get() + "\n")
+            self.assertIn("aucun modèle lancé", tab.title.get())
+            self.assertEqual((str(tab.start_button["state"]), str(tab.stop_button["state"])), ("disabled", "disabled"))
+            tab.models.selection_set(tab.models.get_children()[0])
+            self.root.update()
+            tab.start()
+            self.wait(lambda: app.server and app.server.about)
+            text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
+            for part in ("0.0.0.0", str(free), "LLAMA_API_KEY", "m.gguf"):
+                self.assertIn(part, text)
+            self.assertFalse(app.start.lan.get())  # the choice for this PC does not change
+            self.assertEqual(app.server.shared, f"http://192.0.2.7:{free}/v1")
+            app.server.state = "ready"
+            with mock.patch.object(tab.here, "slot", return_value={"context": 4096, "used": 1000, "working": True, "reading": False, "speed": 51.5}):
+                self.wait(lambda: "51,5 t/s" in tab.detail.get())
+            self.assertEqual({str(b["state"]) for b in (tab.stop_button, tab.web_button, tab.copy_button, tab.key_button)}, {"normal"})
+            # the experts of the server light up here too
+            trace = next(Path(line.split("=", 1)[1].strip('"\r\'')) for line in text.split("\n") if "LLAMA_EXPERT_TRACE=" in line)
+            body = struct.pack("<4HiI", 0, 1, 1, 1, 0, 0) + struct.pack("<5H", 1, 1, 2, 4, 5)
+            record = struct.pack("<I", len(body)) + body
+            trace.write_bytes(b"MOETRACE" + struct.pack("<4I", 1, 3, 16, 0) + record)
+            self.wait(lambda: tab.picture.total == 2)
+            with open(trace, "ab") as f:
+                f.write(record + record[:5])
+            self.wait(lambda: tab.picture.total == 4 and tab.picture.glow[1, 5] == 1)
+            self.assertEqual((tab.picture.glow.shape, int((tab.picture.glow > 0).sum())), ((2, 16), 2))
+            self.assertIn("4 activations", tab.grid_text.get())
+            tab.stop()
+            self.wait(lambda: launched.stop.called)
+            app.server.state = "stopped"
+            self.wait(lambda: not trace.exists())
+            app.switch_language()  # built again: still allowed, still paired
+            tab = app.remote
+            self.addCleanup(i18n.set_language, "fr")
+            self.assertTrue(tab.host.server and tab.client)
+            tab.client.do = mock.Mock(side_effect=remote.RemoteError("unreachable"))
+            self.root.update()  # the selection of the tab hides it first
+            tab.shown = True
+            with mock.patch("gartymoe.remote.find", return_value=[]):
+                self.wait(lambda: "not connected" in tab.title.get())
+            tab.close()
+
+    def test_remote_refused(self):
+        """Windows said no: the box is not left checked."""
+        tab = self.app.remote
+        self.allow.return_value = False
+        tab.enabled.set(True)
+        tab.switch()
+        self.assertEqual((tab.enabled.get(), tab.settings.enabled, tab.host.server, len(self.errors)), (False, False, None, 1))
+        self.errors.clear()
 
     def test_dense(self):
         """A dense model: the same first tab, and an explanation in the tabs of the experts."""

@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.12.** Windows only for now. Speed was measured on one machine with two MoE models and one dense model.
+> **Experimental, version 0.1.13.** Windows, and a first package for Linux. Speed was measured on one machine with two MoE models and one dense model.
 
 ## What it does
 
@@ -61,6 +61,8 @@ With MTP, the time per pass is the fair comparison: the texts differ, so MTP doe
 
 ## Install
 
+### Windows
+
 Windows 10 or 11 (64-bit), an NVIDIA GeForce GTX 16, RTX 20 or newer, driver 580 or newer, a processor with AVX2.
 
 **Installer:** download the file that ends with `-setup.exe` from the [Releases page](../../releases) and start it. It needs no administrator rights and adds GartyMoE to the Start menu.
@@ -71,7 +73,17 @@ The SHA-256 of both files is on the same page.
 
 Nothing to compile, and neither Python nor CUDA to install. The files are not signed: Windows can show a warning. To remove GartyMoE, use the Windows settings if you installed it: it asks before it deletes your profiles and results. For the portable version, delete its folder, and `%LOCALAPPDATA%\GartyMoE` for your profiles and results. Your models are never deleted.
 
-From the sources: `pip install .`, compile the engine ([engine/README.md](engine/README.md)), then `gartymoe ui`. `gartymoe --help` lists the commands.
+### Linux
+
+Ubuntu 22.04, Debian 12 or newer (64-bit, glibc 2.35), an NVIDIA GeForce GTX 10 or newer, driver 570 or newer, a processor with AVX2.
+
+Download the `.AppImage` file from the [Releases page](../../releases), allow it to run in its properties (or `chmod +x`), then open it. The first time, it copies GartyMoE into `~/.local/share/gartymoe-app` and adds it to the menu: the AppImage can then be deleted. To update, open the new AppImage. To remove GartyMoE, right-click it in the menu, "Uninstall GartyMoE", or run `~/.local/share/gartymoe-app/gartymoe remove`.
+
+If it does not open, start it from a terminal with `--appimage-extract-and-run`: some systems have no FUSE.
+
+### Sources
+
+`pip install .`, compile the engine ([engine/README.md](engine/README.md)), then `gartymoe ui`. `gartymoe --help` lists the commands.
 
 ## Models
 
@@ -86,6 +98,12 @@ GartyMoE helps when the model does not fit entirely on one GPU. If it does, use 
 
 A dense model uses all its parts for every token: there is no expert to place. GartyMoE then chooses the number of layers on each GPU, the micro-batch size and the number of MTP tokens, and measures. The observation and the learning are not used.
 
+## Another PC as a remote control
+
+On the PC with the graphics cards, open the "Remote" tab and check "Allow the control of this PC": a code appears. On the other PC, Windows or Linux, with or without a graphics card, click "Search my network" in the same tab and type the code. Once is enough. You can then watch the PC, see the experts light up, start a model that was already tuned there, and stop it. GartyMoE must stay open on the first PC.
+
+A paired PC can do nothing else: it chooses in the list and never sends a path or a command. Its orders are signed, but the exchanges are not encrypted: trusted local network only.
+
 ## Limits
 
 - A placement made for one use can be slower for another one.
@@ -93,12 +111,12 @@ A dense model uses all its parts for every token: there is no expert to place. G
 - A very large context needs a lot of system memory: about 17 GiB for one million tokens with the model above.
 - An agent on another machine: choose "Local network" before starting the server, then give the agent the address and the key shown in the window. The key can be turned off: every device of the network can then use the model. The first time, Windows asks to authorize a rule of its firewall named `GartyMoE`: only this port, only the local network, only on a network marked as private. Delete this rule if you remove GartyMoE. Not encrypted: trusted local network only.
 - A remote GPU (RPC) works with `qwen4exp` only, and its protocol is not encrypted: trusted local network only.
-- Linux: only the automatic tests of the application run on Ubuntu, without a GPU or a real model; the Actions tab shows their result. The engine and the speed were never tested there, and there is no Linux package.
+- Linux: the package was built and tried in WSL, not yet on a real Linux PC. The speed was never measured there.
 - Nothing was run with a GPU that is not from NVIDIA.
 
 ## Privacy
 
-GartyMoE sends nothing over the internet. Only a remote GPU that you configure receives data, on your local network. Learning is off by default, reads the files that you choose, never runs a tool of an imported session, and keeps only numbers of experts, never the text. See [SECURITY.md](SECURITY.md).
+GartyMoE sends nothing over the internet. Only a remote GPU or another PC that you pair receives data, on your local network. Learning is off by default, reads the files that you choose, never runs a tool of an imported session, and keeps only numbers of experts, never the text. See [SECURITY.md](SECURITY.md).
 
 ## Credits
 

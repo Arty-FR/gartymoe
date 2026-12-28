@@ -1,16 +1,16 @@
 # GartyMoE Engine
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) at the revision in `UPSTREAM`, with the patch of `patches/`. The Windows package contains it already compiled.
+[llama.cpp](https://github.com/ggml-org/llama.cpp) at the revision in `UPSTREAM`, with the patch of `patches/`. The packages for Windows and Linux contain it already compiled.
 
 The patch only adds options, all off by default, and one small fix: the MTP module starts a new prompt from zero instead of the end of the previous request. Without these variables, the engine otherwise behaves like llama.cpp. On the development machine, the tokens were identical.
 
 ## Build
 
-Needed: Git, CMake (4.4 was used), a C++17 compiler (Visual Studio 2022 Build Tools on Windows), CUDA Toolkit 13.0 for GeForce GTX 16, RTX 20 and newer.
+Needed: Git, CMake (4.4 was used), a C++17 compiler (Visual Studio 2022 Build Tools on Windows), CUDA Toolkit 13.0 for GeForce GTX 16, RTX 20 and newer, or 12.8 to add GTX 10 (used for the Linux package).
 
 ```
 powershell -ExecutionPolicy Bypass -File engine/build.ps1      # Windows
-sh engine/build.sh                                            # Linux, never tested
+sh engine/build.sh                                            # Linux, tried on Ubuntu 22.04 only
 ```
 
 The script downloads llama.cpp and its web page (fixed version, checked with SHA-256), applies the patch and compiles in `engine/llama.cpp/build`. The application finds the result by itself. The CUDA part takes from 20 minutes to more than one hour.

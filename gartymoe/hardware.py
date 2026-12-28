@@ -5,6 +5,8 @@ import ctypes
 import os
 import re
 import subprocess
+import threading
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -115,3 +117,46 @@ def detect(server: str | Path, rpc: str = "") -> list[Device]:
     total, free = system_memory()
     devices.append(Device("CPU", cpu_name(), "cpu", total, free))
     return devices
+
+
+class Monitor:
+    """Load of the machine, for the PC that watches it. Read at most every two seconds."""
+
+    def __init__(self):
+        self.lock, self.when, self.value, self.times = threading.Lock(), 0.0, {}, self._cpu_times()
+
+    @staticmethod
+    def _cpu_times() -> tuple[int, int]:
+        """(idle, total) since the start of the system."""
+        if os.name == "nt":
+            idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
+            ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+            return idle.value, kernel.value + user.value  # the kernel time contains the idle time
+        try:
+            f = [int(x) for x in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:9]]
+            return f[3] + f[4], sum(f)
+        except (OSError, ValueError, IndexError):
+            return 0, 0
+
+    def read(self) -> dict:
+        with self.lock:
+            if time.monotonic() - self.when < 2 and self.value:
+                return self.value
+            before, self.times = self.times, self._cpu_times()
+            total, free = system_memory()
+            spent = self.times[1] - before[1]
+            self.value = {"cpu": round(100 * (1 - (self.times[0] - before[0]) / spent)) if spent > 0 else 0, "ram_total": total, "ram_used": total - free, "gpus": parse_load(
+                _run(["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw", "--format=csv,noheader,nounits"], 10))}
+            self.when = time.monotonic()
+            return self.value
+
+
+def parse_load(text: str) -> list[dict]:
+    """A value that a card does not give is None."""
+    def value(x):
+        try:
+            return round(float(x))
+        except ValueError:
+            return None
+    rows = [[x.strip() for x in line.rsplit(",", 5)] for line in text.splitlines()]
+    return [dict(zip(("name", "used", "total", "load", "temperature", "watts"), [f[0], *map(value, f[1:])])) for f in rows if len(f) == 6]

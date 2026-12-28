@@ -16,6 +16,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 
 import numpy as np
 
@@ -25,8 +26,10 @@ from .config import Config, start
 from .gguf import read_model
 from .i18n import thousands, tr
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, device_mib, evaluate
+from .lights import Lights
+from .remote_tab import RemoteTab
 from .simple import StartTab
-from .system import WINDOWS, data_folder, engine_path
+from .system import WINDOWS, data_folder, engine_path, nvidia_driver, why_no_gpu
 from .views import PALETTE, grid, rank_order, to_ppm
 
 
@@ -51,6 +54,9 @@ class Server:
         """shared: address for the other machines of the local network, with its key, empty if the server asks for none."""
         self.port, self.own_window, self.state = port, own_window, "loading"  # loading, ready, stopped or failed
         self.shared, self.key = shared, key
+        self.launched = None  # to stop it from here
+        self.about: dict = {}  # model and context, for a PC that watches this one
+        self.lights: Lights | None = None  # the experts that light up, for the same PC
 
     @property
     def url(self) -> str:
@@ -77,6 +83,7 @@ class App:
         self.task: Task | None = None
         self.server: Server | None = None
         self.notice = None      # (color, title, detail) of the last task that ended
+        self.no_card = None     # the same, when there is no card here
         self.cancel = threading.Event()
         self.events: queue.Queue = queue.Queue()
         self.photo = None
@@ -85,10 +92,31 @@ class App:
         root.geometry(f"1320x{min(960, root.winfo_screenheight() - 90)}")  # room for the banner
         if versions.root() and WINDOWS:
             root.iconbitmap(default=sys.executable)  # the icon of the package
+        if not WINDOWS:
+            style = ttk.Style(root)
+            style.theme_use("clam")
+            style.configure(".", background="#f0f0f0")
+            style.map("TCheckbutton", background=[("disabled", "#f0f0f0")])
+            root.configure(bg="#f0f0f0")
+            for font in ("TkDefaultFont", "TkTextFont", "TkHeadingFont", "TkMenuFont"):
+                tkfont.nametofont(font, root).configure(size=9)
+            if versions.root() and (versions.root() / "gartymoe.png").is_file():
+                root.iconphoto(True, tk.PhotoImage(master=root, file=versions.root() / "gartymoe.png"))
         root.minsize(900, 600)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.build()
         self.tick()
+        threading.Thread(target=self.look_for_driver, daemon=True).start()
+
+    def look_for_driver(self):
+        """Says at once that the server cannot run here, instead of after the choice of a model."""
+        if nvidia_driver() is None:
+            def show():
+                if self.remote.settings.hosts:
+                    self.tabs.select(self.remote_frame)
+                elif not (self.notice or self.server or self.task):
+                    self.notice = self.no_card = ("off", tr("Pas de carte NVIDIA prête sur ce PC", "No NVIDIA card is ready on this PC"), why_no_gpu(None) + tr("\nCe PC peut quand même en piloter un autre : onglet « À distance ».", "\nThis PC can still control another one: \"Remote\" tab."))
+            self.events.put(("call", show))
 
     # widgets
 
@@ -116,12 +144,14 @@ class App:
         ttk.Button(self.banner_buttons, text=tr("Ouvrir dans le navigateur", "Open in the browser"), command=lambda: webbrowser.open(self.server.url)).pack(side="left")
         ttk.Button(self.banner_buttons, text=tr("Copier l'adresse", "Copy the address"), command=self.copy_address).pack(side="left", padx=8)
         self.key_button = ttk.Button(self.banner_buttons, text=tr("Copier la clé", "Copy the key"), command=lambda: self.copy(self.server.key))
+        self.end_button = ttk.Button(self.banner_buttons, text=tr("Arrêter le serveur", "Stop the server"), command=lambda: self.server.launched.stop())
+        self.banner.bind("<Configure>", lambda e: self.banner_detail.configure(wraplength=max(200, e.width - 40)))
         self.banner_title.pack(fill="x")
         self.banner_detail.pack(fill="x")
         self.tabs = ttk.Notebook(self.root)
         self.tabs.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.no_experts: list[ttk.Label] = []  # shown over the tabs that only make sense with experts
-        for title, build in ((tr("Démarrer", "Start"), self.build_start), ("Experts", self.build_grid), (tr("Activités", "Activities"), self.build_activities), ("Placement", self.build_placement), (tr("Mesures", "Measurements"), self.build_bench), (tr("Journal", "Log"), self.build_log)):
+        for title, build in ((tr("Démarrer", "Start"), self.build_start), ("Experts", self.build_grid), (tr("Activités", "Activities"), self.build_activities), ("Placement", self.build_placement), (tr("Mesures", "Measurements"), self.build_bench), (tr("À distance", "Remote"), self.build_remote), (tr("Journal", "Log"), self.build_log)):
             frame = ttk.Frame(self.tabs, padding=8)
             self.tabs.add(frame, text=title)
             build(frame)
@@ -161,6 +191,7 @@ class App:
         i18n.set_language(next(key for key in i18n.LANGUAGES if key != i18n.language()))
         self.start.settings["language"] = i18n.language()
         self.start.save_settings()
+        self.remote.close()
         for w in self.root.winfo_children():
             w.destroy()
         self.build()
@@ -225,10 +256,18 @@ class App:
         bar = ttk.Frame(top, padding=12)
         bar.pack(fill="x")
         ttk.Button(bar, text=tr("Utiliser cette version", "Use this version"), command=lambda: act(versions.activate)).pack(side="left")
-        ttk.Button(bar, text=tr("Installer une archive...", "Install an archive..."), command=update).pack(side="left", padx=8)
+        if WINDOWS:
+            ttk.Button(bar, text=tr("Installer une archive...", "Install an archive..."), command=update).pack(side="left", padx=8)
+        else:
+            ttk.Label(top, text=tr("Pour mettre à jour, ouvrez le nouveau fichier AppImage.", "To update, open the new AppImage file.")).pack(padx=12, pady=(0, 12))
         ttk.Button(bar, text=tr("Supprimer", "Delete"), command=lambda: act(delete)).pack(side="left")
         fill()
         return top
+
+    def build_remote(self, frame):
+        self.remote = RemoteTab(self, frame)
+        self.remote_frame = frame
+        self.tabs.bind("<<NotebookTabChanged>>", lambda _: setattr(self.remote, "shown", self.tabs.select() == str(frame)))
 
     def build_start(self, frame):
         self.start = StartTab(self, frame)
@@ -381,6 +420,7 @@ class App:
             self.banner_bar.pack_forget()
         if not self.task and self.server and self.server.state == "ready":
             self.key_button.pack(side="left") if self.server.key else self.key_button.pack_forget()
+            self.end_button.pack(side="left", padx=8) if self.server.launched else self.end_button.pack_forget()
             self.banner_buttons.pack(anchor="w", pady=(6, 0))
         else:
             self.banner_buttons.pack_forget()
@@ -803,6 +843,9 @@ class App:
             self.counts[:] = 0
             self.live_button["text"] = tr("Arrêter le serveur", "Stop the server")
             self.watch_server(int(config.get("--port", "8080")), WINDOWS, *self.start.shared())
+            if self.server:
+                self.server.about = {"model": self.model.name, "context": int(config.get("-c") or 0)}
+                self.server.lights = Lights(self.counts.shape, self.plan.devices if self.plan else None, self.plan.device if self.plan else None)
             self.status.set(tr(f"Serveur en cours de chargement, http://127.0.0.1:{config.get('--port', '8080')}", f"The server is loading, http://127.0.0.1:{config.get('--port', '8080')}"))
 
     def stop_live(self):
@@ -851,6 +894,8 @@ class App:
             for end, _, _, _, table in trace_records(data, 0, self.model.n_layer, self.model.n_expert):
                 self.counts += table[:n]
                 self.glow[table[:n] > 0] = 1
+                if self.server and self.server.lights:
+                    self.server.lights.add(table[:n])
         except ActivityError as e:
             self.log(str(e))
             self.stop_live()
@@ -945,11 +990,12 @@ class App:
             self.status.set(tr("Arrêt du serveur en cours...", "Stopping the server..."))
             self.root.after(300, self.close)
             return
+        self.remote.close()
         self.root.destroy()
 
 
 def main(config: str | None = None, folder: str | None = None):
-    root = tk.Tk()
+    root = tk.Tk(className="gartymoe")
     app = App(root, Path(folder) if folder else data_folder())
     if config:
         root.after(200, app.load_config, config)

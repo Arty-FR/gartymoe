@@ -9,14 +9,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, autotune, hardware, history, i18n, learn, session
+from . import __version__, autotune, hardware, history, i18n, learn, session, versions
 from .activity import DECODE, PREFILL, Activity, merge, read_legacy_csv
 from .config import Config
 from .dense import DenseTuner
 from .gguf import GGUFError, list_models, read_model
 from .i18n import tr
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
-from .system import data_folder, engine_path
+from .system import WINDOWS, data_folder, engine_path
 
 LEVELS = {"quick": "rapide", "thorough": "approfondi", "exhaustive": "exhaustif"}
 
@@ -234,6 +234,11 @@ def limit(text: str) -> tuple[str, int]:
     return name, int(value)
 
 
+def cmd_remove(args):
+    from .appimage import ask_remove
+    raise SystemExit(ask_remove())
+
+
 def cmd_ui(args):
     from .ui import main as ui
     ui(args.config, args.folder)
@@ -316,6 +321,8 @@ def main() -> int:
     p = command("ui", cmd_ui, tr("Ouvrir l'application", "Open the application"))
     p.add_argument("config", nargs="?")
     p.add_argument("--folder", help=tr("dossier des profils, plans et mesures", "folder of the profiles, plans and measurements"))
+    if versions.root() and not WINDOWS:
+        command("remove", cmd_remove, tr("Désinstaller GartyMoE", "Uninstall GartyMoE"))
     args = ap.parse_args()
     try:
         args.func(args)

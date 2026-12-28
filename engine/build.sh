@@ -1,5 +1,6 @@
 #!/bin/sh
-# Same steps as build.ps1 for Linux. NOT TESTED YET. ARCHS=native compiles only for the GPUs of this machine.
+# Same steps as build.ps1 for Linux. ARCHS=native compiles only for the GPUs of this machine.
+# The libraries are searched beside the programs, the folder can be moved.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 src=$here/llama.cpp
@@ -17,7 +18,7 @@ if [ ! -f "$ui/index.html" ]; then
     mkdir -p "$ui"
     tar -xzf "$here/webui.tar.gz" -C "$ui"
 fi
-cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
+cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN' -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
     -DGGML_CUDA=ON -DGGML_RPC=ON "-DCMAKE_CUDA_ARCHITECTURES=${ARCHS:-75-virtual;80-virtual;86-real;89-real;90-virtual;120-real}" \
     "-DGGML_CUDA_FA_QUANTS=q4_0-q4_0;q8_0-q8_0;q8_0-q4_0;q4_0-q8_0;f16-f16;bf16-bf16;f8_e4m3-f8_e4m3" \
     -DLLAMA_BUILD_MTMD=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF

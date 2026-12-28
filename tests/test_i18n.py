@@ -47,7 +47,7 @@ class Languages(unittest.TestCase):
                         different.append(f"{path.name}:{node.lineno}")
                     english.extend(f"{path.name}:{node.lineno} {text(n)}" for n in ast.walk(other) if FRENCH.search(text(n)) and text(n) not in INTERNAL)
                     return
-                if text(node) in INTERNAL:
+                if text(node) in INTERNAL or text(node).startswith("[Desktop Entry]"):  # a menu entry holds its own translations
                     return
                 if FRENCH.search(text(node)) and path.name != "i18n.py":
                     missing.append(f"{path.name}:{node.lineno} {text(node)}")
