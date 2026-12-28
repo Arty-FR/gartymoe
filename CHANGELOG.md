@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- An installer for Windows, `packaging/gartymoe.iss`: Start menu, no administrator rights, removal from the Windows settings. The portable archive stays available, and both are updated with the `Versions...` button.
+
 ## [0.1.11] - 2026-12-28
 
 ### Added

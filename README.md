@@ -54,11 +54,13 @@ With MTP, the time per pass is the fair comparison: the texts differ, so MTP doe
 
 Windows 10 or 11 (64-bit), an NVIDIA GeForce GTX 16, RTX 20 or newer, driver 580 or newer, a processor with AVX2.
 
-1. Download the archive from the [Releases page](../../releases) and compare its SHA-256.
-2. Extract **all** of it, for example to `D:\GartyMoE`.
-3. Start `GartyMoE.exe`.
+**Installer:** download the file that ends with `-setup.exe` from the [Releases page](../../releases) and start it. It needs no administrator rights and adds GartyMoE to the Start menu.
 
-Nothing to compile, and neither Python nor CUDA to install. The files are not signed: Windows can show a warning. To remove GartyMoE, delete its folder, and `%LOCALAPPDATA%\GartyMoE` for your profiles and results.
+**Portable version:** download the `.zip` archive, extract **all** of it, for example to `D:\GartyMoE`, then start `GartyMoE.exe`.
+
+The SHA-256 of both files is on the same page.
+
+Nothing to compile, and neither Python nor CUDA to install. The files are not signed: Windows can show a warning. To remove GartyMoE, use the Windows settings if you installed it: it asks before it deletes your profiles and results. For the portable version, delete its folder, and `%LOCALAPPDATA%\GartyMoE` for your profiles and results. Your models are never deleted.
 
 From the sources: `pip install .`, compile the engine ([engine/README.md](engine/README.md)), then `gartymoe ui`. `gartymoe --help` lists the commands.
 

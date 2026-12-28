@@ -54,11 +54,13 @@ Avec le MTP, la durée d'une passe est la comparaison juste : les textes diffèr
 
 Il faut Windows 10 ou 11 (64 bits), une NVIDIA GeForce GTX 16, RTX 20 ou plus récente, un pilote 580 ou plus récent et un processeur avec AVX2.
 
-1. Téléchargez l'archive depuis la [page Releases](../../releases) et comparez son SHA-256.
-2. Extrayez **tout** son contenu, par exemple dans `D:\GartyMoE`.
-3. Lancez `GartyMoE.exe`.
+**Installateur :** téléchargez le fichier qui finit par `-setup.exe` depuis la [page Releases](../../releases) et lancez-le. Il ne demande pas de droits administrateur et ajoute GartyMoE au menu Démarrer.
 
-Il n'y a rien à compiler, et ni Python ni CUDA à installer. Les fichiers ne sont pas signés : Windows peut afficher un avertissement. Pour supprimer GartyMoE, effacez son dossier, ainsi que `%LOCALAPPDATA%\GartyMoE` pour vos profils et vos résultats.
+**Version portable :** téléchargez l'archive `.zip`, extrayez **tout** son contenu, par exemple dans `D:\GartyMoE`, puis lancez `GartyMoE.exe`.
+
+Le SHA-256 des deux fichiers est sur la même page.
+
+Il n'y a rien à compiler, et ni Python ni CUDA à installer. Les fichiers ne sont pas signés : Windows peut afficher un avertissement. Pour supprimer GartyMoE, passez par les paramètres de Windows si vous l'avez installé : il demande avant d'effacer vos profils et vos résultats. Pour la version portable, effacez son dossier, ainsi que `%LOCALAPPDATA%\GartyMoE` pour vos profils et vos résultats. Vos modèles ne sont jamais effacés.
 
 Depuis les sources : `pip install .`, compilez le moteur ([engine/README.md](engine/README.md)), puis `gartymoe ui`. `gartymoe --help` liste les commandes.
 

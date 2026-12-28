@@ -14,6 +14,7 @@ GartyMoE is distributed under the MIT License (`LICENSE`). It uses the software 
 | [Python](https://www.python.org) and Tcl/Tk | Windows package | PSF License, Tcl/Tk License |
 | [NumPy](https://numpy.org) and the libraries it contains | arrays | BSD-3-Clause, see `licenses/` of the package |
 | NVIDIA cuBLAS, cuBLASLt and CUDA runtime | Windows package | [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/eula/), Attachment A |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) | Windows installer | Inno Setup License |
 | Microsoft Visual C++ runtime | Windows package | Microsoft Visual Studio license, redistributable files |
 
 The NVIDIA and Microsoft files are not covered by the MIT License. They are unmodified, can only be used through GartyMoE, and must not be extracted to be distributed on their own.
