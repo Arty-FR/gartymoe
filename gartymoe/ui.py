@@ -120,10 +120,24 @@ class App:
         self.banner_detail.pack(fill="x")
         self.tabs = ttk.Notebook(self.root)
         self.tabs.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.no_experts: list[ttk.Label] = []  # shown over the tabs that only make sense with experts
         for title, build in ((tr("Démarrer", "Start"), self.build_start), ("Experts", self.build_grid), (tr("Activités", "Activities"), self.build_activities), ("Placement", self.build_placement), (tr("Mesures", "Measurements"), self.build_bench), (tr("Journal", "Log"), self.build_log)):
             frame = ttk.Frame(self.tabs, padding=8)
             self.tabs.add(frame, text=title)
             build(frame)
+            if build in (self.build_grid, self.build_activities, self.build_placement, self.build_bench):
+                self.no_experts.append(self.explain_dense(frame))
+
+    def explain_dense(self, frame) -> ttk.Label:
+        return ttk.Label(frame, anchor="center", justify="center", font=("TkDefaultFont", 11), text=tr(
+            "Ce modèle est dense : il n'a pas d'experts.\n\n"
+            "Il se sert de toutes ses parties pour chaque mot : il n'y a donc rien à observer ni à trier ici.\n"
+            "GartyMoE règle le partage des couches entre vos cartes, la taille des paquets et le MTP.\n\n"
+            "Tout se passe dans l'onglet « Démarrer ».",
+            "This model is dense: it has no experts.\n\n"
+            "It uses all its parts for every word, so there is nothing to observe or to sort here.\n"
+            "GartyMoE tunes the split of the layers between your cards, the size of the batches and MTP.\n\n"
+            "Everything is in the \"Start\" tab."))
 
     def switch_language(self):
         """The widgets are built again in the other language, with what the user had chosen and measured."""
@@ -528,8 +542,8 @@ class App:
     def set_config(self, result):
         self.config, self.model, self.devices = result
         m, c = self.model, self.config
-        self.counts = np.zeros((len(m.expert_sizes), m.n_expert), np.uint64)
-        self.glow = np.zeros(self.counts.shape, np.float32)
+        self.counts = None if m.dense else np.zeros((len(m.expert_sizes), m.n_expert), np.uint64)
+        self.glow = None if m.dense else np.zeros(self.counts.shape, np.float32)
         self.activity = self.plan = None
         self.show_config(self.devices)
         for p in c.problems():
@@ -542,7 +556,10 @@ class App:
 
     def show_config(self, devices):
         m, c = self.model, self.config
-        self.info.set(tr(f"{m.name} | {m.arch}, {m.n_layer} couches dont {m.n_auxiliary} auxiliaire, {m.n_expert} experts, {m.n_expert_used} actifs, {m.size / 2**30:.1f} Gio\n", f"{m.name} | {m.arch}, {m.n_layer} layers, {m.n_auxiliary} auxiliary, {m.n_expert} experts, {m.n_expert_used} active, {m.size / 2**30:.1f} GiB\n")
+        experts = tr("modèle dense, sans experts", "dense model, no experts") if m.dense else tr(f"{m.n_expert} experts, {m.n_expert_used} actifs", f"{m.n_expert} experts, {m.n_expert_used} active")
+        for label in self.no_experts:
+            label.place(relwidth=1, relheight=1) if m.dense else label.place_forget()
+        self.info.set(tr(f"{m.name} | {m.arch}, {m.n_layer} couches dont {m.n_auxiliary} auxiliaire, {experts}, {m.size / 2**30:.1f} Gio\n", f"{m.name} | {m.arch}, {m.n_layer} layers, {m.n_auxiliary} auxiliary, {experts}, {m.size / 2**30:.1f} GiB\n")
                       + tr(f"Contexte {c.get('--ctx-size') or 'par défaut'} | RPC : {c.get('--rpc') or 'non'} | MTP : {c.get('--spec-type') or 'non'} | ", f"Context {c.get('--ctx-size') or 'default'} | RPC: {c.get('--rpc') or 'no'} | MTP: {c.get('--spec-type') or 'no'} | ")
                       + " | ".join(tr(f"{d.id} {d.name} {d.free_mib} / {d.total_mib} Mio libres {d.link}", f"{d.id} {d.name} {d.free_mib} / {d.total_mib} MiB free {d.link}") for d in devices))
         for w in self.targets_frame.winfo_children():
@@ -585,8 +602,12 @@ class App:
 
     # actions
 
-    def ready(self) -> bool:
+    def ready(self, experts: bool = True) -> bool:
+        """experts: what follows only makes sense with a MoE model."""
         if self.config and self.model and not self.model.unsupported_reason():
+            if experts and self.model.dense:
+                messagebox.showinfo("Configuration", tr("Ce modèle est dense : il n'a pas d'experts.", "This model is dense: it has no experts."))
+                return False
             return True
         messagebox.showinfo("Configuration", tr("Ouvrez d'abord une configuration avec un modèle pris en charge.", "First open a configuration with a supported model."))
         return False

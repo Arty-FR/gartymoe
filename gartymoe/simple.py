@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from . import autotune, firewall, hardware, history, learn, session
 from .activity import Activity, ActivityError, merge
 from .config import Config
+from .dense import DenseTuner
 from .autotune import LAUNCHER, LEVELS, Goals, Result, Tuner, choose, pareto
 from .gguf import read_model, short_name
 from .i18n import SETTINGS, number, thousands, tr
@@ -150,8 +151,16 @@ def describe(r: Result) -> list[str]:
     out, memory = [], tr("mémoire vive", "system memory")
     if r.experts_mib:
         out.append(tr("experts : ", "experts: ") + ", ".join(tr(f"{memory if k == 'CPU' else k} {number(v / 1024)} Gio", f"{memory if k == 'CPU' else k} {number(v / 1024)} GiB") for k, v in r.experts_mib.items()))
+    elif r.layers_used:  # dense model
+        out.append(tr("couches : ", "layers: ") + ", ".join(f"{memory if k == 'CPU' else k} {v}" for k, v in r.layers_used.items()))
     out.append(tr(f"microlot {r.candidate.ubatch}, MTP {r.candidate.draft or 'non'}, {r.candidate.threads} fils", f"micro-batch {r.candidate.ubatch}, MTP {r.candidate.draft or 'no'}, {r.candidate.threads} threads"))
     return out
+
+
+def use_note(dense: bool) -> str:
+    if dense:
+        return tr("Ce modèle n'a pas d'experts : son réglage est le même\npour toutes les utilisations.", "This model has no experts: its settings are the same\nfor all the uses.")
+    return tr("Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", "Keep only what you do: with a very large context,\nthe model then answers faster.")
 
 
 class StartTab:
@@ -187,15 +196,18 @@ class StartTab:
         ttk.Button(left, text=tr("Choisir le modèle...", "Choose the model..."), command=self.pick_model).pack(anchor="w")
         ttk.Label(left, textvariable=self.model_text, justify="left", wraplength=360).pack(anchor="w", pady=4)
         title(tr("2. Utilisation", "2. Use"))
-        self.uses = []
+        self.uses, self.use_boxes = [], []
         for path in sorted(session.ACTIVITIES.glob("*.json")):
             var = tk.BooleanVar(value=True)
-            ttk.Checkbutton(left, text=session.display_name(session.read_prompts(path.stem)), variable=var).pack(anchor="w")
+            box = ttk.Checkbutton(left, text=session.display_name(session.read_prompts(path.stem)), variable=var)
+            box.pack(anchor="w")
+            self.use_boxes.append(box)
             self.uses.append((path.stem, var))
         self.mine, self.mine_text = tk.BooleanVar(value=False), tk.StringVar(value=tr("Mes sessions réelles (aucune)", "My real sessions (none)"))
         self.mine_box = ttk.Checkbutton(left, textvariable=self.mine_text, variable=self.mine, state="disabled")
         self.mine_box.pack(anchor="w")
-        ttk.Label(left, text=tr("Ne gardez que vos usages : avec un très grand contexte,\nle modèle répond alors plus vite.", "Keep only what you do: with a very large context,\nthe model then answers faster."), foreground=MUTED, justify="left").pack(anchor="w", pady=(4, 0))
+        self.use_note = ttk.Label(left, text=use_note(False), foreground=MUTED, justify="left")
+        self.use_note.pack(anchor="w", pady=(4, 0))
         title(tr("3. Objectif", "3. Goal"))
         self.balance = tk.DoubleVar(value=0.3)
         ends = ttk.Frame(left)
@@ -246,7 +258,8 @@ class StartTab:
         self.lan_entry.pack(side="left")
         self.lan_note = ttk.Label(right, foreground=MUTED, justify="left", wraplength=780)
         self.learn = tk.BooleanVar(value=bool(self.settings.get("learn")))
-        ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings).pack(side="left", padx=(12, 8))
+        self.learn_box = ttk.Checkbutton(bar, text=tr("Apprendre de mes sessions", "Learn from my sessions"), variable=self.learn, command=self.save_settings)
+        self.learn_box.pack(side="left", padx=(12, 8))
         self.forget_button = ttk.Button(bar, text=tr("Effacer mes sessions", "Erase my sessions"), command=self.forget, state="disabled")
         self.forget_button.pack(side="left")
         self.import_button = ttk.Button(bar, text=tr("Importer des sessions...", "Import sessions..."), command=self.import_history, state="disabled")
@@ -427,6 +440,15 @@ class StartTab:
         return learn.folder_of(self.app.folder, self.app.model.to_dict())
 
     def count_sessions(self):
+        dense = self.app.model.dense
+        for box in (*self.use_boxes, self.learn_box):
+            box["state"] = "disabled" if dense else "normal"
+        self.use_note.configure(text=use_note(dense))
+        if dense:  # nothing to learn: every part of the model is always used
+            self.mine.set(False)
+            for box in (self.mine_box, self.forget_button, self.import_button):
+                box["state"] = "disabled"
+            return
         folder = self.sessions_folder()
         learn.gather(folder, self.app.model.to_dict(), self.app.log)
         n = len(list(folder.glob("*.npz")))
@@ -500,7 +522,7 @@ class StartTab:
             b["state"] = "normal" if self.chosen and not busy else "disabled"
 
     def optimize(self):
-        if not self.app.ready() or not self.app.server_closed():
+        if not self.app.ready(experts=False) or not self.app.server_closed():
             return
         uses = [key for key, var in self.uses if var.get()]
         try:
@@ -509,8 +531,9 @@ class StartTab:
             messagebox.showerror(tr("Objectif", "Goal"), str(e))
             return
         self.count_sessions()
+        dense = self.app.model.dense
         mine = learn.sessions(self.sessions_folder(), self.app.model.to_dict()) if self.mine.get() else []
-        if not uses and not mine:
+        if not uses and not mine and not dense:
             messagebox.showinfo(tr("Utilisation", "Use"), tr("Cochez au moins une utilisation.", "Check at least one use."))
             return
         config, model, devices, folder = self.app.config.copy(), self.app.model, self.devices, self.app.folder
@@ -519,6 +542,12 @@ class StartTab:
         self.refresh(None)
 
         self.observed = False  # uses discovered in this search
+
+        def tune_dense():
+            tuner = DenseTuner(config, model, devices, goals, folder / "recherche", progress=self.app.progress)
+            tuner.on_result = lambda r: self.app.events.put(("call", lambda: self.add(r)))
+            self.app.phase(tr("optimisation, mesure des configurations", "optimization, measuring the configurations"), 0.0, 1.0)
+            return tuner.search()
 
         def work():
             activity = self.activity(config, model, devices, goals, uses, folder) if uses else learn.mix(mine)
@@ -532,7 +561,7 @@ class StartTab:
             else:
                 self.app.phase(tr("optimisation, mesure des configurations", "optimization, measuring the configurations"), 0.0, 1.0)
             return tuner.search()
-        self.app.run(tr("Optimisation", "Optimization"), work, lambda _: self.choose(),
+        self.app.run(tr("Optimisation", "Optimization"), tune_dense if dense else work, lambda _: self.choose(),
                      tr("Le meilleur choix est entouré sur le graphique. Cliquez maintenant sur « Lancer le serveur ».", "The best choice is circled on the chart. Now click \"Start the server\"."))
 
     def activity(self, config, model, devices, goals, uses, folder) -> Activity:
@@ -575,7 +604,7 @@ class StartTab:
         self.refresh(r)
 
     def refresh(self, chosen: Result | None):
-        if chosen and chosen is not self.chosen:
+        if chosen and chosen is not self.chosen and not self.app.model.dense:
             try:
                 self.app.set_plan(Plan.load(Path(chosen.launcher).with_suffix(".json")))  # for the tab of the experts
             except PlacementError as e:
@@ -615,7 +644,7 @@ class StartTab:
             self.app.log(tr(f"lanceur créé : {path}", f"launcher created: {path}"))
 
     def recording(self) -> dict[str, str] | None:
-        return learn.recording(self.sessions_folder()) if self.learn.get() else None
+        return learn.recording(self.sessions_folder()) if self.learn.get() and not self.app.model.dense else None
 
     def launch(self):
         if self.app.task:

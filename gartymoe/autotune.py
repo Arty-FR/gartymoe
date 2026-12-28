@@ -134,18 +134,20 @@ def pareto(results: list[Result]) -> list[Result]:
 
 
 def choose(results: list[Result], goals: Goals) -> Result | None:
-    """Point of the front for the position of the cursor. The ends of the front are worth the same at the middle, which then gives the best point between them."""
+    """Point of the front for the position of the cursor. The ends of the front are worth the same at the middle, which then gives the best point between them.
+    When all the speeds are the same but for the noise, the context decides."""
     front = [r for r in pareto(results) if r.candidate.context >= goals.min_context and r.speed >= goals.min_speed]
     if goals.max_context:
         front = [r for r in front if r.candidate.context <= goals.max_context]
     if not front:
         return None
 
-    def place(value: float, values: list[float]) -> float:
-        lo, hi = math.log(min(values)), math.log(max(values))
-        return (math.log(value) - lo) / (hi - lo) if hi > lo else 1.0
+    def place(value: float, values: list[float], least: float = 0.0) -> float:
+        hi = math.log(max(values))
+        width = max(hi - math.log(min(values)), least)
+        return 1 - (hi - math.log(value)) / width if width else 1.0
     speeds, contexts = [r.speed for r in front], [r.candidate.context for r in front]
-    return max(front, key=lambda r: ((1 - goals.balance) * place(r.speed, speeds) + goals.balance * place(r.candidate.context, contexts), r.speed))
+    return max(front, key=lambda r: ((1 - goals.balance) * place(r.speed, speeds, math.log(NOISE)) + goals.balance * place(r.candidate.context, contexts), r.speed))
 
 
 class Store:
@@ -210,7 +212,9 @@ class Watch:
 
 
 class Tuner:
-    def __init__(self, base: Config, model: Model, devices: list[Device], activity: Activity, goals: Goals, folder: str | Path,
+    engine = ENGINE
+
+    def __init__(self, base: Config, model: Model, devices: list[Device], activity: Activity | None, goals: Goals, folder: str | Path,
                  progress: Callable[[str], None] = print, cancelled: Callable[[], bool] = lambda: False, sessions: list[Activity] | None = None):
         """sessions: real ones of the user, oldest first. They replace the activity in the contexts where they do better."""
         goals.check()
@@ -224,7 +228,7 @@ class Tuner:
         self.rpc = [d for d in devices if d.kind == "rpc"] if goals.use_rpc and model.arch == "qwen4exp" else []  # the only activation that the remote experts know
         if not self.gpus:
             raise AutotuneError(tr("aucun GPU local", "no local GPU"))
-        self.usage = activity.usage()
+        self.usage = activity.usage() if activity else None
         self.store = Store(self.folder, model, devices, base.server)
         self.shrink = {d.id: 0 for d in self.gpus}  # MiB learned from the allocations that failed
         self.measured = self.tried = 0
@@ -237,7 +241,7 @@ class Tuner:
 
     def config(self, c: Candidate) -> Config:
         k = self.base.copy()
-        k.env.update(ENGINE)
+        k.env.update(self.engine)
         for name, value in (("--ctx-size", c.context), ("--ubatch-size", c.ubatch), ("--threads", c.threads)):
             k.set(name, str(value))
         if c.draft and self.model.n_auxiliary:
@@ -342,7 +346,7 @@ class Tuner:
 
     def measure(self, c: Candidate, retries: int = 2) -> Result:
         key = c.key() + "-" + hashlib.sha256(json.dumps([self.goals.vram_limit_mib, self.goals.vram_margin_mib, self.goals.ram_limit_mib, LEVELS[self.goals.level],
-                                                        self.activity.meta, sorted(self.base.env.items()), self.base.args,
+                                                        self.activity.meta if self.activity else "dense", sorted(self.base.env.items()), self.base.args,
                                                         *[(a.meta, int(a.counts.sum())) for a in self.sessions]], default=str).encode()).hexdigest()[:8]
         self.tried += 1
         if key in self.store.results and self.relocate(self.store.results[key]):
@@ -412,6 +416,22 @@ class Tuner:
 
     # search
 
+    def candidate(self, context: int) -> Candidate:
+        """Settings that are good on most machines."""
+        return Candidate(context)
+
+    def first(self) -> list[int]:
+        """Contexts to measure before the others."""
+        return []
+
+    def steps(self, best: Candidate) -> dict[str, tuple[int, ...]]:
+        """Values to try for each setting."""
+        cores = max(1, (os.cpu_count() or 2) // 2)
+        return {"draft": (1, 3) if self.model.n_auxiliary else (), "threads": tuple(sorted({t for t in (2, 4, cores * 3 // 4, cores) if t <= cores})), "ubatch": (32, 128, 1024)}
+
+    def useful(self, c: Candidate, start: Candidate) -> bool:
+        return True
+
     def contexts(self) -> list[int]:
         """Contexts that fit, from the memory model only."""
         top = min(self.goals.max_context or self.model.n_ctx_train, self.model.n_ctx_train)
@@ -419,7 +439,7 @@ class Tuner:
         for n in sorted({*CONTEXTS, top, self.goals.min_context} - {0}):
             if self.goals.min_context <= n <= top:
                 try:
-                    self.largest(Candidate(n))
+                    self.largest(self.candidate(n))
                     out.append(n)
                 except (PlacementError, MemoryError_) as e:
                     self.progress(tr(f"{n} tokens : ecarte sans mesure, {e}", f"{n} tokens: discarded without a measurement, {e}"))
@@ -436,7 +456,7 @@ class Tuner:
 
         # the wanted context first, then the ends, then the middle of the largest gap
         wanted = contexts[round(self.goals.balance * (len(contexts) - 1))]
-        front = [n for n in (contexts[-1], contexts[0]) if n != wanted]
+        front = [n for n in dict.fromkeys((*self.first(), contexts[-1], contexts[0])) if n != wanted]
         rest = [n for n in contexts if n not in front and n != wanted]
         # a quick search only looks at the contexts, with the settings that are good on most machines
         while rest and len(front) < (limit - 1 if self.goals.level == "rapide" else max(1, limit // 3)):
@@ -445,16 +465,14 @@ class Tuner:
             front.append(n)
             rest.remove(n)
 
-        best = self.measure(self.largest(Candidate(wanted)))
+        best = self.measure(self.largest(self.candidate(wanted)))
         results.append(best)
         if not best.ok:
             self.progress(tr("le contexte voulu ne fonctionne pas, recherche sur les autres", "the wanted context does not work, searching the others"))
-        cores = max(1, (os.cpu_count() or 2) // 2)
-        steps = {"draft": (1, 3) if self.model.n_auxiliary else (), "threads": sorted({t for t in (2, 4, cores * 3 // 4, cores) if t <= cores}), "ubatch": (32, 128, 1024)}
-        for name, values in steps.items():  # each step starts from the best of the previous ones
+        for name, values in self.steps(best.candidate).items():  # each step starts from the best of the previous ones
             start = best.candidate
             for v in values:
-                if v == getattr(start, name):
+                if v == getattr(start, name) or not self.useful(replace(start, **{name: v}), start):
                     continue
                 if left() <= len(front):  # keep one measure for each context of the front
                     break
@@ -502,10 +520,11 @@ def base_config(server: str, model: Model, devices: list[Device], rpc: str = "")
     gpus = [d for d in devices if d.kind == "gpu"]
     if not gpus:
         raise AutotuneError(tr("aucun GPU compatible trouve par le moteur : verifiez le pilote graphique", "the engine found no compatible GPU: check the graphics driver"))
-    rules = ["per_layer_token_embd=CPU", f"^output[.]weight$={gpus[0].id}"] + [f"^blk[.]{layer.index}[.].*_exps[.]weight$={gpus[0].id}" for layer in model.layers if layer.auxiliary]
+    # dense: read through the cache of the system, each trial then loads in seconds. The experts need this memory
+    rules = ["per_layer_token_embd=CPU"] if model.dense else ["per_layer_token_embd=CPU", f"^output[.]weight$={gpus[0].id}"] + [f"^blk[.]{layer.index}[.].*_exps[.]weight$={gpus[0].id}" for layer in model.layers if layer.auxiliary]
     args = ["-m", str(model.path), "--no-mmproj", "--device", ",".join(d.id for d in gpus), "-ngl", "999", "--split-mode", "layer",
-            "--tensor-split", ",".join(str(max(1, round(d.free_mib / 1024))) for d in gpus), "--flash-attn", "on", "-ctk", "q8_0", "-ctv", "q8_0",
-            *(["-ctkd", "q8_0", "-ctvd", "q8_0"] if model.n_auxiliary else []), "--load-mode", "dio", "--lazy-mode", "on", "-ot", ",".join(rules), "-b", "2048",
+            *([] if model.dense else ["--tensor-split", ",".join(str(max(1, round(d.free_mib / 1024))) for d in gpus)]), "--flash-attn", "on", "-ctk", "q8_0", "-ctv", "q8_0",
+            *(["-ctkd", "q8_0", "-ctvd", "q8_0"] if model.n_auxiliary else []), "--load-mode", "none" if model.dense else "dio", "--lazy-mode", "on", "-ot", ",".join(rules), "-b", "2048",
             "--parallel", "1", "--jinja", "--no-warmup", "--fit", "off", "--host", "127.0.0.1", "--port", str(free_port())]
     if rpc:
         args[3:3] = ["--rpc", rpc]

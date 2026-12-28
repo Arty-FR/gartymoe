@@ -6,7 +6,7 @@ GartyMoE fait tourner de grands modèles Mixture-of-Experts sur les cartes graph
 
 Le routeur, la quantification, le contexte et le nombre d'experts par token ne sont jamais modifiés.
 
-> **Version expérimentale 0.1.11.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles.
+> **Version expérimentale 0.1.12.** Windows seulement pour l'instant. La vitesse a été mesurée sur une seule machine, avec deux modèles MoE et un modèle dense.
 
 ## Ce que fait l'application
 
@@ -36,6 +36,15 @@ RTX 5060 Ti 16 Go, RTX 3060 12 Go (PCIe 3.0 x2), Ryzen 7 5800X, 32 Go de RAM, Wi
 | Contexte | llama.cpp réglé à la main | GartyMoE | |
 |---:|---:|---:|---:|
 | 262 144 | 37,6 t/s | **51,8 t/s** | **1,38 fois plus rapide** |
+
+**Modèle dense, Qwen3.8 27B** (`qwen35`) en Q4_K_M, cache KV en Q8_0, contexte de 172 032 tokens, médiane de deux séries alternées :
+
+| | llama.cpp automatique | GartyMoE | |
+|---|---:|---:|---:|
+| Génération | 16,9 t/s | **33,5 t/s** | **2,0 fois plus rapide** |
+| Lecture d'environ 4 000 tokens | 746 t/s | **914 t/s** | 1,2 fois plus rapide |
+
+L'essentiel du gain vient du MTP de ce modèle, que llama.cpp n'active pas tout seul. Un modèle dense sans MTP gagnera moins, et peut-être rien.
 
 **Lecture d'un prompt de 16 384 tokens** (depuis la 0.1.11 ; médiane de trois séries alternées) :
 
@@ -70,9 +79,12 @@ Depuis les sources : `pip install .`, compilez le moteur ([engine/README.md](eng
 |---|---|
 | Mesuré avec un vrai modèle | `qwen4exp`, `gemma4` (sans MTP) |
 | Calculs vérifiés sur de petits modèles générés, vitesse non mesurée | 71 autres architectures MoE, dont `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4`, `nemotron_h_moe` |
-| Refusés avec une explication | les modèles denses et les autres architectures |
+| Modèles denses, sans experts | tous ceux que llama.cpp sait lire ; seuls `qwen35` et `llama` ont été essayés |
+| Refusés avec une explication | les autres architectures MoE, les modèles de vision seuls ou de recherche (embeddings) |
 
-GartyMoE est utile quand les experts ne tiennent pas tous sur une carte. Si le modèle entier tient sur une seule carte, utilisez directement llama.cpp.
+GartyMoE est utile quand le modèle ne tient pas entièrement sur une carte. S'il tient sur une seule carte, utilisez directement llama.cpp.
+
+Un modèle dense se sert de toutes ses parties pour chaque token : il n'y a aucun expert à placer. GartyMoE choisit alors le nombre de couches sur chaque carte, la taille de micro-lot et le nombre de tokens du MTP, puis mesure. L'observation et l'apprentissage ne servent pas.
 
 ## Limites
 

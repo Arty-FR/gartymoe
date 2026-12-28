@@ -18,6 +18,7 @@ from gartymoe.system import WINDOWS
 from gartymoe.activity import DECODE, Activity
 from gartymoe.config import Config
 from gartymoe.gguf import read_model
+from gartymoe.memory import Usage
 from gartymoe.ui import App
 from gartymoe.views import grid, rank_order, to_ppm
 
@@ -126,6 +127,51 @@ class Window(unittest.TestCase):
         process.kill.assert_called_once()
         self.assertEqual(self.errors, [])
         app.close()
+
+    def test_dense(self):
+        """A dense model: the same first tab, and an explanation in the tabs of the experts."""
+        app, tab = self.app, self.app.start
+        devices = [hardware.Device("CUDA0", "G", "gpu", 12000, 11000), hardware.Device("CPU", "C", "cpu", 32000, 30000)]
+        write_gguf(self.dir / "dense.gguf", "qwen35", [("token_embd.weight", (64, 32), 0), ("blk.0.ffn_up.weight", (64, 32), 0)], {"block_count": 1, "context_length": 131072})
+        tab.settings["server"] = str(self.dir / "llama-server.exe")
+
+        def run(tuner, k, r, log):
+            r.speed = 40.0
+        with mock.patch("gartymoe.simple.hardware.detect", return_value=devices), mock.patch.object(autotune.Tuner, "run", run), \
+                mock.patch("gartymoe.dense.estimate", return_value={"CUDA0": Usage(100, 100, 100)}):
+            tab.open_model(self.dir / "dense.gguf")
+            self.wait(lambda: app.model)
+            self.assertIn("sans experts", app.info.get())
+            self.assertTrue(all(label.winfo_manager() == "place" for label in app.no_experts))
+            self.assertEqual({str(b["state"]) for b in (*tab.use_boxes, tab.learn_box, tab.import_button)}, {"disabled"})
+            for _, var in tab.uses:
+                var.set(False)  # they do not count here
+            tab.optimize()
+            self.wait(lambda: not app.worker.is_alive() and "terminé" in app.status.get())
+        self.assertIn("couches : CUDA0 1", tab.table.item(tab.table.get_children()[0], "values")[3])
+        tab.learn.set(True)
+        with mock.patch("gartymoe.simple.autotune.open_launcher") as opened:
+            tab.launch()
+        text = Path(opened.call_args[0][0]).read_text(encoding="utf-8")
+        self.assertIn("--tensor-split", text)
+        self.assertNotIn("LLAMA_EXPERT", text)
+        app.server = None
+        app.draw()
+        self.assertEqual(self.errors, [])
+        for action in (app.toggle_live, app.compute, app.compare):
+            action()
+            self.assertIn("dense", self.errors.pop()[1])
+        app.switch_language()
+        self.assertIn("layers: CUDA0 1", app.start.table.item(app.start.table.get_children()[0], "values")[3])
+        self.assertTrue(all(label.winfo_manager() == "place" for label in app.no_experts))
+        app.switch_language()
+        # a MoE model afterwards: everything comes back
+        with mock.patch("gartymoe.ui.hardware.detect", return_value=devices):
+            app.load_config(self.dir / "c.json")
+            self.wait(lambda: not app.model.dense)
+        self.assertFalse(any(label.winfo_manager() for label in app.no_experts))
+        self.assertEqual({str(b["state"]) for b in (*app.start.use_boxes, app.start.learn_box)}, {"normal"})
+        app.draw()
 
     def test_start(self):
         app, tab = self.app, self.app.start

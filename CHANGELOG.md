@@ -2,10 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.12] - unreleased
 
 ### Added
+- Dense models, which have no experts. GartyMoE splits the layers between the GPUs, reduces the batch before a layer goes to the system memory, finds the largest context that keeps the whole model on the GPUs, and measures. Compared with llama.cpp on one model only, Qwen3.8 27B (`qwen35`): the generation is 2.0 times faster with a context of 172,032 tokens, mostly because MTP is turned on. The settings of MoE models do not change.
+- Vision-only and embedding files are refused with an explanation.
 - An installer for Windows, `packaging/gartymoe.iss`: Start menu, no administrator rights, removal from the Windows settings. The portable archive stays available, and both are updated with the `Versions...` button.
+
+### Fixed
+- When all the contexts have the same speed but for the noise of the measures, the cursor now chooses a larger context.
 
 ## [0.1.11] - 2026-12-28
 

@@ -12,6 +12,7 @@ import numpy as np
 from . import __version__, autotune, hardware, history, i18n, learn, session
 from .activity import DECODE, PREFILL, Activity, merge, read_legacy_csv
 from .config import Config
+from .dense import DenseTuner
 from .gguf import GGUFError, list_models, read_model
 from .i18n import tr
 from .placement import DEFAULT_COSTS, Plan, Target, build_plan, by_frequency, device_mib, evaluate, read_legacy_tiers
@@ -20,9 +21,10 @@ from .system import data_folder, engine_path
 LEVELS = {"quick": "rapide", "thorough": "approfondi", "exhaustive": "exhaustif"}
 
 
-def model_of(args):
+def model_of(args, dense=False):
+    """dense: the command also works with the models that have no experts."""
     model = read_model(args.model)
-    reason = model.unsupported_reason()
+    reason = model.unsupported_reason() or (tr("modele dense : aucun expert", "dense model: no experts") if model.dense and not dense else None)
     if reason:
         raise ValueError(tr(f"{model.name} : {reason}", f"{model.name}: {reason}"))
     if model.caution():
@@ -63,7 +65,9 @@ def cmd_inspect(args):
         for (n, size, types, aux), layers in sizes.items():
             kind = tr(" auxiliaire(s)", " (auxiliary)") if aux else ""
             print(tr(f"  {len(layers)} couche(s){kind} : {n} experts de {size / 2**20:.4g} Mio ({', '.join(types)})", f"  {len(layers)} layer(s){kind}: {n} experts of {size / 2**20:.4g} MiB ({', '.join(types)})"))
-    print(tr("  placement : ", "  placement: ") + (m.unsupported_reason() or m.caution() or tr("pris en charge", "supported")))
+    if m.dense:
+        print(tr("  modele dense, sans experts", "  dense model, no experts"))
+    print(tr("  reglage : ", "  tuning: ") + (m.unsupported_reason() or m.caution() or tr("pris en charge", "supported")))
 
 
 def cmd_models(args):
@@ -71,7 +75,7 @@ def cmd_models(args):
     for path in list_models(args.folder):
         try:
             m = read_model(path)
-            print(tr(f"{m.name}  [{path.name}]\n  {m.size / 2**30:.1f} Gio en {len(m.files)} fichier(s), {m.arch}, placement : {m.unsupported_reason() or good}", f"{m.name}  [{path.name}]\n  {m.size / 2**30:.1f} GiB in {len(m.files)} file(s), {m.arch}, placement: {m.unsupported_reason() or good}"))
+            print(tr(f"{m.name}  [{path.name}]\n  {m.size / 2**30:.1f} Gio en {len(m.files)} fichier(s), {m.arch}, reglage : {m.unsupported_reason() or good}", f"{m.name}  [{path.name}]\n  {m.size / 2**30:.1f} GiB in {len(m.files)} file(s), {m.arch}, tuning: {m.unsupported_reason() or good}"))
         except GGUFError as e:
             print(tr(f"{path.name}\n  inutilisable : {e}", f"{path.name}\n  unusable: {e}"))
 
@@ -183,22 +187,28 @@ def cmd_auto(args):
     if args.server:
         config.server = args.server
     args.model = config.get("-m")
-    model = model_of(args)
-    activity = load_mix(args.activity)
-    if activity.model["fingerprint"] != model.fingerprint:
-        raise ValueError(tr("le profil d'activite vient d'un autre modele", "the activity profile comes from another model"))
+    model = model_of(args, dense=True)
+    if not model.dense:
+        if not args.activity:
+            raise ValueError(tr("un modele MoE demande au moins un profil d'activite", "a MoE model needs at least one activity profile"))
+        activity = load_mix(args.activity)
+        if activity.model["fingerprint"] != model.fingerprint:
+            raise ValueError(tr("le profil d'activite vient d'un autre modele", "the activity profile comes from another model"))
     goals = autotune.Goals(balance=args.balance, min_context=args.min_context, max_context=args.max_context, min_speed=args.min_speed, vram_limit_mib=dict(args.vram or []),
                            ram_limit_mib=args.ram, use_rpc=not args.no_rpc, level=args.level)
     devices = hardware.detect(config.server, "" if args.no_rpc else args.rpc or config.get("--rpc"))
     if args.rpc:
         config.set("--rpc", args.rpc)
-    tuner = autotune.Tuner(config, model, devices, activity, goals, args.output, progress=lambda text: print(text, flush=True))
+    def show_progress(text):
+        print(text, flush=True)
+    tuner = DenseTuner(config, model, devices, goals, args.output, progress=show_progress) if model.dense else autotune.Tuner(config, model, devices, activity, goals, args.output, progress=show_progress)
     results = tuner.search()
     best = autotune.choose(results, goals)
     print(tr("\nMeilleurs compromis mesures :", "\nBest measured compromises:"))
     mark = tr("  <- choisi", "  <- chosen")
     for r in autotune.pareto(results):
-        print(tr(f"  {r.candidate.context:8} tokens : {r.speed:6.1f} t/s | experts : {', '.join(f'{k} {v} Mio' for k, v in r.experts_mib.items())}{mark if r is best else ''}", f"  {r.candidate.context:8} tokens: {r.speed:6.1f} t/s | experts: {', '.join(f'{k} {v} MiB' for k, v in r.experts_mib.items())}{mark if r is best else ''}"))
+        where = tr("couches : ", "layers: ") + ", ".join(f"{k} {v}" for k, v in r.layers_used.items()) if model.dense else tr("experts : ", "experts: ") + ", ".join(tr(f"{k} {v} Mio", f"{k} {v} MiB") for k, v in r.experts_mib.items())
+        print(tr(f"  {r.candidate.context:8} tokens : {r.speed:6.1f} t/s | {where}{mark if r is best else ''}", f"  {r.candidate.context:8} tokens: {r.speed:6.1f} t/s | {where}{mark if r is best else ''}"))
     if best is None:
         raise ValueError(tr("aucune configuration mesuree ne respecte les objectifs", "no measured configuration reaches the goals"))
     print(autotune.write_launcher(best, Path(args.output) / f"serveur-choisi{autotune.LAUNCHER}"))
@@ -206,7 +216,8 @@ def cmd_auto(args):
 
 def cmd_learn(args):
     config = Config.load(args.config)
-    model = read_model(config.get("-m"))
+    args.model = config.get("-m")
+    model = model_of(args)
     folder = learn.folder_of(args.output, model.to_dict())
     found = sorted({s.key: s for p in args.history for s in history.read_history(p)}.values(), key=lambda s: s.started)
     picked, total = history.select(found, folder, args.budget)
@@ -290,7 +301,7 @@ def main() -> int:
     p.add_argument("-o", "--output", required=True)
     p = command("auto", cmd_auto, tr("Chercher automatiquement les meilleurs reglages", "Search for the best settings automatically"))
     p.add_argument("config", help=tr("BAT ou configuration JSON de depart", "BAT or JSON configuration to start from"))
-    p.add_argument("activity", nargs="+", type=weighted, help=tr("profil.npz[=poids]", "profile.npz[=weight]"))
+    p.add_argument("activity", nargs="*", type=weighted, help=tr("profil.npz[=poids]", "profile.npz[=weight]"))
     p.add_argument("--balance", type=float, default=0.0, help=tr("0 : vitesse, 1 : contexte", "0: speed, 1: context"))
     p.add_argument("--level", type=lambda s: LEVELS.get(s, s), choices=list(autotune.LEVELS), default="rapide", metavar="{" + ",".join(LEVELS) + "}")
     p.add_argument("--min-context", type=int, default=0)

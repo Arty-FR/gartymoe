@@ -51,9 +51,32 @@ The cost, on the five short prompts and three alternated rounds: 30.8 to 31.4 ms
 
 Probabilities of the next token on 96 positions after 24,576 tokens, Qwen4, against llama.cpp with `-ub 512`: mean KL divergence 0.0007 for GartyMoE, 0.0030 for llama.cpp with `-ub 256`. The same first token in all the positions.
 
+## Dense model (since 0.1.12)
+
+Qwen3.8 27B (`qwen35`, 64 layers and one MTP layer) in Q4_K_M, KV cache in Q8_0. Measured on 2026-12-28, five prompts, 192 tokens generated for each, a new server each time. llama.cpp only got the context and the types of the cache, the rest is automatic: it does not turn MTP on.
+
+| Context | | Generation, t/s | Reading of about 4,000 tokens, t/s |
+|---:|---|---:|---:|
+| 172,032 | llama.cpp, automatic | 16.9, 16.9 | 745, 746 |
+| 172,032 | GartyMoE (45 and 20 layers, `-ub 128`, MTP 3) | 33.5, 33.5 | 907, 921 |
+
+What the search of GartyMoE measured on the same day, two rounds of the prompts:
+
+| Context | Settings | Generation, t/s | Reading, t/s |
+|---:|---|---:|---:|
+| 32,768 | `-ub 512`, MTP 3 | 35.2 | 857 |
+| 131,072 | `-ub 512`, MTP 3 | 34.4 | 869 |
+| 131,072 | `-ub 512`, without MTP | 19.5 | 1026 |
+| 262,144 | 16 layers in system memory, 4 threads | 9.3 | 454 |
+| 262,144 | the same, 8 threads (one round) | 11.5 | 462 |
+
+With 154,713 tokens really in the context of 172,032: reading at 519 t/s, generation at 15.8 t/s, and the memory of the GPUs does not grow.
+
+172,032 is the largest context that keeps the whole model on the two GPUs with the usual margin. Most of the gain comes from MTP; the gain without it was not measured at the same context. The quality of the answers with the cache in Q8_0 was not compared with F16.
+
 ## Limits
 
-- One machine and two models. The gain depends on the GPUs, the PCIe links, the memory and the model.
+- One machine, two MoE models and one dense model. The gain depends on the GPUs, the PCIe links, the memory and the model.
 - Between two series of the same configuration, the speed varied by up to 13 %.
 - Short prompts in a large reserved context. In a separate test, 450,000 tokens really filled gave 25 t/s, and reading them took 83 minutes.
 - GartyMoE does not generate the same text as llama.cpp here, because some experts move between GPU and processor, which round differently.

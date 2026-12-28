@@ -57,6 +57,8 @@ class Autotune(unittest.TestCase):
     def test_cursor(self):
         rs = [Result(Candidate(c), "ok", s) for c, s in ((262144, 69.2), (655360, 65.1), (786432, 58.2), (1048576, 46.6))]  # measured
         self.assertEqual([choose(rs, Goals(balance=b)).candidate.context for b in (0, 0.5, 1)], [262144, 655360, 1048576])
+        same = [Result(Candidate(c), "ok", s) for c, s in ((131072, 67.5), (196608, 67.45), (262144, 67.4))]  # measured, a model that fits on one GPU
+        self.assertEqual([choose(same, Goals(balance=b)).candidate.context for b in (0, 0.3, 1)], [131072, 262144, 262144])
 
     def test_noise_is_not_a_gain(self):
         class Noisy(FakeTuner):

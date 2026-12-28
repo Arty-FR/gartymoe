@@ -6,7 +6,7 @@ GartyMoE runs large Mixture-of-Experts models on the GPUs you already have. It o
 
 The router, the quantization, the context and the number of experts per token are never changed.
 
-> **Experimental, version 0.1.11.** Windows only for now. Speed was measured on one machine with two models.
+> **Experimental, version 0.1.12.** Windows only for now. Speed was measured on one machine with two MoE models and one dense model.
 
 ## What it does
 
@@ -36,6 +36,15 @@ RTX 5060 Ti 16 GB, RTX 3060 12 GB (PCIe 3.0 x2), Ryzen 7 5800X, 32 GB of RAM, Wi
 | Context | llama.cpp, tuned by hand | GartyMoE | |
 |---:|---:|---:|---:|
 | 262,144 | 37.6 t/s | **51.8 t/s** | **1.38x faster** |
+
+**Dense model, Qwen3.8 27B** (`qwen35`) in Q4_K_M, KV cache in Q8_0, context of 172,032 tokens, median of two alternated series:
+
+| | llama.cpp, automatic | GartyMoE | |
+|---|---:|---:|---:|
+| Generation | 16.9 t/s | **33.5 t/s** | **2.0x faster** |
+| Reading of about 4,000 tokens | 746 t/s | **914 t/s** | 1.2x faster |
+
+Most of the gain comes from the MTP module of this model, which llama.cpp does not turn on by itself. A dense model without MTP will gain less, and maybe nothing.
 
 **Reading a prompt of 16,384 tokens** (since 0.1.11; median of three alternated series):
 
@@ -70,9 +79,12 @@ From the sources: `pip install .`, compile the engine ([engine/README.md](engine
 |---|---|
 | Measured with a real model | `qwen4exp`, `gemma4` (without MTP) |
 | Calculations checked on small generated models, speed not measured | 71 other MoE architectures, among them `qwen3moe`, `deepseek2`, `glm4moe`, `gpt-oss`, `llama4`, `nemotron_h_moe` |
-| Refused with an explanation | dense models and other architectures |
+| Dense models, without experts | all the ones that llama.cpp reads; only `qwen35` and `llama` were tried |
+| Refused with an explanation | other MoE architectures, vision-only and embedding models |
 
-GartyMoE helps when the experts do not all fit on one GPU. If the whole model fits on one GPU, use llama.cpp directly.
+GartyMoE helps when the model does not fit entirely on one GPU. If it does, use llama.cpp directly.
+
+A dense model uses all its parts for every token: there is no expert to place. GartyMoE then chooses the number of layers on each GPU, the micro-batch size and the number of MTP tokens, and measures. The observation and the learning are not used.
 
 ## Limits
 

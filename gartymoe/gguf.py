@@ -34,6 +34,7 @@ ENGINE_ARCHS = {
     "qwen2moe", "qwen35moe", "qwen3moe", "qwen3next", "qwen3vlmoe", "qwen4exp", "raon1", "rnd1", "smallthinker", "xing4_0", "zonos3"
 }
 MEASURED_ARCHS = {"gemma4", "qwen4exp"}  # speed and quality measured with a real model
+MEASURED_DENSE = {"llama", "qwen35"}  # speed only
 
 
 class GGUFError(ValueError):
@@ -73,6 +74,12 @@ class Model:
     fingerprint: str
     layers: list[MoeLayer] = field(default_factory=list)
     old_format: bool = False  # one tensor for each expert
+    writes: bool = True  # generates text: not an embedding model, nor the vision part of another one
+
+    @property
+    def dense(self) -> bool:
+        """No experts at all: only the split between the devices, the batches and the drafts can be tuned."""
+        return not self.layers and not self.old_format and not self.n_expert and self.writes
 
     @property
     def main_layers(self) -> list[MoeLayer]:
@@ -85,16 +92,22 @@ class Model:
         return [found.get(i, 0) for i in range(self.n_layer - self.n_auxiliary)]
 
     def caution(self) -> str | None:
-        if self.unsupported_reason() or self.arch in MEASURED_ARCHS:
+        if self.unsupported_reason() or self.arch in (MEASURED_DENSE if self.dense else MEASURED_ARCHS):
             return None
+        if self.dense:
+            return tr(f"architecture dense '{self.arch}' : pas encore essayee, les essais de cette machine diront la vitesse", f"dense architecture '{self.arch}': not tried yet, the trials on this machine will tell the speed")
         return tr(f"architecture '{self.arch}' : calculs verifies sur un petit modele de test seulement, les essais de cette machine diront la vitesse", f"architecture '{self.arch}': calculations checked on a small test model only, the trials on this machine will tell the speed")
 
     def unsupported_reason(self) -> str | None:
-        """None if the experts of this model can be placed by the engine."""
+        """None if the application can tune this model."""
         if self.old_format:
             return tr("fichier MoE trop ancien, que llama.cpp ne lit plus : telechargez une version plus recente de ce modele", "this MoE file is too old, llama.cpp no longer reads it: download a more recent version of this model")
+        if self.dense:
+            return None
+        if not self.writes:
+            return tr("ce fichier n'est pas un modele qui ecrit du texte (vision, recherche ou vocabulaire) : choisissez le modele principal", "this file is not a model that writes text (vision, embedding or vocabulary): choose the main model")
         if not self.layers:
-            return tr("modele dense : aucun expert a placer", "dense model: no expert to place")
+            return tr("aucun expert trouve dans ce modele MoE", "no expert found in this MoE model")
         if self.arch not in ENGINE_ARCHS:
             return tr(f"architecture '{self.arch}' non validee avec le moteur (validees : {', '.join(sorted(ENGINE_ARCHS))})", f"architecture '{self.arch}' not validated with the engine (validated: {', '.join(sorted(ENGINE_ARCHS))})")
         if len({layer.n_expert for layer in self.layers}) != 1:
@@ -280,4 +293,6 @@ def read_model(path: str | Path) -> Model:
                  n_expert=int(get("expert_count")), n_expert_used=int(get("expert_used_count")), n_expert_shared=int(get("expert_shared_count")),
                  n_ctx_train=int(get("context_length")), size=sum(t.size for t in tensors), fingerprint=h.hexdigest()[:32],
                  layers=[MoeLayer(i, v["n"], v["bytes"], tuple(v["types"]), i >= n_block - n_aux) for i, v in sorted(layers.items())],
-                 old_format=not layers and any(_OLD_EXPERT.match(t.name) for t in tensors))
+                 old_format=not layers and any(_OLD_EXPERT.match(t.name) for t in tensors),
+                 writes=bool(layers) or n_block > 0 and int(get("context_length")) > 0 and any(t.name == "token_embd.weight" for t in tensors)
+                 and f"{arch}.pooling_type" not in kv and "bert" not in arch)

@@ -99,8 +99,18 @@ class GGUF(TempCase):
         self.assertEqual((self.dir / "d.placement").read_text().count("\nlayer,"), 3)
 
     def test_dense_and_unknown(self):
-        write_gguf(self.dir / "d.gguf", "llama", [("blk.0.ffn_up.weight", (64, 32), 0)], {"block_count": 1})
-        self.assertIn("dense", read_model(self.dir / "d.gguf").unsupported_reason())
+        tensors, kv = [("token_embd.weight", (64, 32), 0), ("blk.0.ffn_up.weight", (64, 32), 0)], {"block_count": 1, "context_length": 4096}
+        write_gguf(self.dir / "d.gguf", "gemma3", tensors, kv)
+        m = read_model(self.dir / "d.gguf")
+        self.assertTrue(m.dense)
+        self.assertIsNone(m.unsupported_reason())
+        self.assertIn("dense", m.caution())
+        # an embedding model, the vision part of another model, and a MoE model without its experts
+        for arch, t, more in (("qwen3", tensors, {**kv, "pooling_type": 3}), ("bert", tensors, kv), ("clip", tensors[1:], {}), ("llama", tensors, {**kv, "expert_count": 8})):
+            write_gguf(self.dir / "e.gguf", arch, t, more)
+            m = read_model(self.dir / "e.gguf")
+            self.assertFalse(m.dense)
+            self.assertIn("expert" if "expert_count" in more else "n'est pas un modele", m.unsupported_reason())
         write_gguf(self.dir / "o.gguf", "llama", [(f"blk.0.ffn_{k}.{i}.weight", (64, 32), 0) for k in ("up", "gate", "down") for i in range(8)], {"block_count": 1, "expert_count": 8})
         self.assertIn("trop ancien", read_model(self.dir / "o.gguf").unsupported_reason())
         write_gguf(self.dir / "u.gguf", "mixtral-like", moe_tensors([0], 8), {"block_count": 1, "expert_count": 8})
