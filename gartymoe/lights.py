@@ -22,7 +22,7 @@ class Lights:
     def add(self, table: np.ndarray) -> None:
         with self.lock:
             self.counts += table
-            self.last[table > 0] = time.monotonic_ns()
+            self.last[table > 0] = time.perf_counter_ns()  # monotonic only moves every 15 ms on Windows
 
     def follow(self, trace: Path, model: dict, alive: Callable[[], bool]) -> None:
         """Reads the trace written by the server until it stops, then erases it."""
@@ -59,7 +59,7 @@ class Lights:
     def since(self, when: int) -> dict:
         """What lit up after this instant of the clock of this PC. The colors of the devices come with the first answer."""
         with self.lock:
-            now, lit = time.monotonic_ns(), self.last > when
+            now, lit = time.perf_counter_ns(), self.last > when
             top = np.maximum(self.counts.max(1, keepdims=True), 1).astype(np.float64)
             out = {"now": now, "shape": list(self.shape), "lit": encode(np.packbits(lit)), "use": encode((255 * np.sqrt(self.counts / top)).astype(np.uint8)), "total": int(self.counts.sum())}
         if not when and self.device is not None:
